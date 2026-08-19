@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 
 	"golang.org/x/net/html"
 )
@@ -29,11 +30,6 @@ func main() {
 	}
 	defer response.Body.Close()
 
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		fmt.Fprintf(os.Stderr, "error fetching page: %s\n", response.Status)
-		os.Exit(1)
-	}
-
 	links, err := extractLinks(response.Body, pageURL)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error parsing page: %v\n", err)
@@ -41,7 +37,13 @@ func main() {
 	}
 
 	for _, link := range links {
-		fmt.Println(link)
+		statusCode, err := getStatusCode(link)
+		if err != nil {
+			fmt.Printf("%s\t%s\n", link, "error")
+			continue
+		}
+
+		fmt.Println(formatLinkStatus(link, statusCode))
 	}
 }
 
@@ -65,7 +67,12 @@ func extractLinks(reader io.Reader, baseURL *url.URL) ([]string, error) {
 					continue
 				}
 
-				links = append(links, baseURL.ResolveReference(linkURL).String())
+				resolvedURL := baseURL.ResolveReference(linkURL)
+				if resolvedURL.Host != baseURL.Host {
+					continue
+				}
+
+				links = append(links, resolvedURL.String())
 			}
 		}
 
@@ -76,4 +83,20 @@ func extractLinks(reader io.Reader, baseURL *url.URL) ([]string, error) {
 	walk(document)
 
 	return links, nil
+}
+
+func getStatusCode(rawURL string) (int, error) {
+	response, err := http.Get(rawURL)
+	if err != nil {
+		return 0, err
+	}
+	defer response.Body.Close()
+
+	_, _ = io.Copy(io.Discard, response.Body)
+
+	return response.StatusCode, nil
+}
+
+func formatLinkStatus(link string, statusCode int) string {
+	return link + "\t" + strconv.Itoa(statusCode)
 }

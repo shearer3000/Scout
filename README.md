@@ -1,6 +1,6 @@
 # Scout
 
-Simple Go command line app that fetches a web page and prints every anchor URL found in its HTML.
+Simple Go command line app that fetches a web page and prints same-domain anchor URLs found in its HTML with their status codes.
 
 ## Usage
 
@@ -8,4 +8,4 @@ Simple Go command line app that fetches a web page and prints every anchor URL f
 go run . https://example.com
 ```
 
-Each discovered link is printed on its own line. Relative links are resolved against the page URL.
+Each discovered same-domain link is printed on its own line with the URL and status code separated by a tab. Relative links are resolved against the page URL.
