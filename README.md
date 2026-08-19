@@ -1,4 +1,14 @@
-# Scout
+
+```
+ ▄████████  ▄████████  ▄███████▄  ███    ███  ██████████ 
+███    ███ ███    ███ ███     ███ ███    ███     ███     
+███    █▀  ███    █▀  ███     ███ ███    ███     ███     
+████████▄  ███        ███     ███ ███    ███     ███     
+     █████ ███    █▄  ███     ███ ███    ███     ███     
+███    ███ ███    ███ ███     ███ ███    ███     ███     
+ ▀████████▀ ▀████████  ▀███████▀   ▀████████     ███     
+
+```
 
 Simple Go command line app that fetches a web page and prints same-domain anchor URLs found in its HTML with their status codes.
 
