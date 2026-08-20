@@ -138,7 +138,7 @@ func extractLinks(reader io.Reader, baseURL *url.URL) ([]string, error) {
 				return
 			}
 
-			if hasHashPrefixedQuery(href) {
+			if shouldExcludeHref(href) {
 				return
 			}
 
@@ -183,6 +183,29 @@ func hasHashPrefixedQuery(rawHref string) bool {
 
 	queryPart := rawHref[queryStart+1:]
 	return strings.HasPrefix(queryPart, "#")
+}
+
+func hasMailtoFragment(rawHref string) bool {
+	parsedHref, err := url.Parse(strings.TrimSpace(rawHref))
+	if err != nil || parsedHref.Fragment == "" {
+		return false
+	}
+
+	fragment := strings.ToLower(strings.TrimSpace(parsedHref.Fragment))
+	if strings.HasPrefix(fragment, "mailto:") {
+		return true
+	}
+
+	decodedFragment, err := url.PathUnescape(fragment)
+	if err != nil {
+		return false
+	}
+
+	return strings.HasPrefix(decodedFragment, "mailto:")
+}
+
+func shouldExcludeHref(rawHref string) bool {
+	return hasHashPrefixedQuery(rawHref) || hasMailtoFragment(rawHref)
 }
 
 func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, allowedHost string) (LinkResult, []string) {

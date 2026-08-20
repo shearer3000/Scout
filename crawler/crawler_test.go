@@ -23,6 +23,8 @@ func TestExtractLinks(t *testing.T) {
 			<body>
 				<a href="/about">About</a>
 				<a href="/ignore?#section">Ignore hash-prefixed query</a>
+				<a href="/faqs/#mailto:info@example.com">Ignore mailto fragment</a>
+				<a href="/faqs/#MailTo:team@example.com">Ignore mixed-case mailto fragment</a>
 				<a href="https://golang.org">Go</a>
 				<a href="https://example.com/contact">Contact</a>
 				<a href="/about">Duplicate</a>
