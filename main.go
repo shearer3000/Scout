@@ -28,12 +28,20 @@ func main() {
 			continue
 		}
 
-		fmt.Println(formatLinkStatus(link.URL, link.StatusCode, link.ResponseTime))
+		fmt.Println(formatLinkStatus(link.URL, link.StatusCode, link.ResponseType, link.ResponseTime))
 	}
 }
 
-func formatLinkStatus(link string, statusCode int, responseTime time.Duration) string {
-	return link + "\t" + strconv.Itoa(statusCode) + "\t" + formatResponseTime(responseTime)
+func formatLinkStatus(link string, statusCode int, responseType string, responseTime time.Duration) string {
+	return link + "\t" + strconv.Itoa(statusCode) + "\t" + formatResponseType(responseType) + "\t" + formatResponseTime(responseTime)
+}
+
+func formatResponseType(responseType string) string {
+	if responseType == "" {
+		return "unknown"
+	}
+
+	return responseType
 }
 
 func formatResponseTime(responseTime time.Duration) string {

@@ -50,10 +50,13 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 
 		switch request.URL.Path {
 		case "/":
+			response.Header().Set("Content-Type", "text/html; charset=utf-8")
 			_, _ = response.Write([]byte(`<a href="/ok">OK</a><a href="/missing">Missing</a><a href="https://example.com/external">External</a>`))
 		case "/ok":
+			response.Header().Set("Content-Type", "text/html; charset=utf-8")
 			response.WriteHeader(http.StatusOK)
 		case "/missing":
+			response.Header().Set("Content-Type", "application/json")
 			response.WriteHeader(http.StatusNotFound)
 		default:
 			response.WriteHeader(http.StatusInternalServerError)
@@ -74,6 +77,10 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 		server.URL + "/ok":      http.StatusOK,
 		server.URL + "/missing": http.StatusNotFound,
 	}
+	wantResponseTypes := map[string]string{
+		server.URL + "/ok":      "text/html; charset=utf-8",
+		server.URL + "/missing": "application/json",
+	}
 	if len(result.Links) != len(wantStatusCodes) {
 		t.Fatalf("len(Links) = %d, want %d", len(result.Links), len(wantStatusCodes))
 	}
@@ -84,6 +91,9 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 		}
 		if link.StatusCode != wantStatusCodes[link.URL] {
 			t.Fatalf("StatusCode for %s = %d, want %d", link.URL, link.StatusCode, wantStatusCodes[link.URL])
+		}
+		if link.ResponseType != wantResponseTypes[link.URL] {
+			t.Fatalf("ResponseType for %s = %q, want %q", link.URL, link.ResponseType, wantResponseTypes[link.URL])
 		}
 		if link.ResponseTime <= 0 {
 			t.Fatalf("ResponseTime for %s = %s, want positive duration", link.URL, link.ResponseTime)

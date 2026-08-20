@@ -25,6 +25,7 @@ type CrawlResult struct {
 type LinkResult struct {
 	URL          string
 	StatusCode   int
+	ResponseType string
 	ResponseTime time.Duration
 	Err          error
 }
@@ -55,10 +56,11 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 		Links:   make([]LinkResult, 0, len(links)),
 	}
 	for _, link := range links {
-		statusCode, responseTime, err := crawler.getResponseInfo(ctx, link)
+		statusCode, responseType, responseTime, err := crawler.getResponseInfo(ctx, link)
 		result.Links = append(result.Links, LinkResult{
 			URL:          link,
 			StatusCode:   statusCode,
+			ResponseType: responseType,
 			ResponseTime: responseTime,
 			Err:          err,
 		})
@@ -116,18 +118,18 @@ func extractLinks(reader io.Reader, baseURL *url.URL) ([]string, error) {
 	return links, nil
 }
 
-func (crawler Crawler) getResponseInfo(ctx context.Context, rawURL string) (int, time.Duration, error) {
+func (crawler Crawler) getResponseInfo(ctx context.Context, rawURL string) (int, string, time.Duration, error) {
 	start := time.Now()
 
 	response, err := crawler.getPage(ctx, rawURL)
 	if err != nil {
-		return 0, 0, err
+		return 0, "", 0, err
 	}
 	defer response.Body.Close()
 
 	_, _ = io.Copy(io.Discard, response.Body)
 
-	return response.StatusCode, time.Since(start), nil
+	return response.StatusCode, response.Header.Get("Content-Type"), time.Since(start), nil
 }
 
 func (crawler Crawler) getPage(ctx context.Context, rawURL string) (*http.Response, error) {

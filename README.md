@@ -10,7 +10,7 @@
 
 ```
 
-Simple Go command line app that fetches a web page and prints same-domain anchor URLs found in its HTML with their status codes and response times.
+Simple Go command line app that fetches a web page and prints same-domain anchor URLs found in its HTML with their status codes, response types, and response times.
 
 ## Usage
 
@@ -18,7 +18,7 @@ Simple Go command line app that fetches a web page and prints same-domain anchor
 go run . https://example.com
 ```
 
-Each discovered same-domain link is printed on its own line with the URL, status code, and response time in rounded milliseconds separated by tabs. Relative links are resolved against the page URL.
+Each discovered same-domain link is printed on its own line with the URL, status code, response type, and response time in rounded milliseconds separated by tabs. Relative links are resolved against the page URL.
 
 The crawler logic is also available as a Go package:
 
@@ -29,7 +29,7 @@ if err != nil {
 }
 
 for _, link := range result.Links {
-     // link.URL, link.StatusCode, link.ResponseTime, link.Err
+     // link.URL, link.StatusCode, link.ResponseType, link.ResponseTime, link.Err
 }
 ```
 
