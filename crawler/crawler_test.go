@@ -20,6 +20,7 @@ func TestExtractLinks(t *testing.T) {
 		<html>
 			<body>
 				<a href="/about">About</a>
+				<a href="/ignore?#section">Ignore hash-prefixed query</a>
 				<a href="https://golang.org">Go</a>
 				<a href="https://example.com/contact">Contact</a>
 				<a href="/about">Duplicate</a>

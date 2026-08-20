@@ -138,6 +138,10 @@ func extractLinks(reader io.Reader, baseURL *url.URL) ([]string, error) {
 				return
 			}
 
+			if hasHashPrefixedQuery(href) {
+				return
+			}
+
 			linkURL, err := url.Parse(href)
 			if err != nil {
 				return
@@ -169,6 +173,16 @@ func hasNoFollow(rel string) bool {
 	}
 
 	return false
+}
+
+func hasHashPrefixedQuery(rawHref string) bool {
+	queryStart := strings.Index(rawHref, "?")
+	if queryStart == -1 || queryStart+1 >= len(rawHref) {
+		return false
+	}
+
+	queryPart := rawHref[queryStart+1:]
+	return strings.HasPrefix(queryPart, "#")
 }
 
 func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, allowedHost string) (LinkResult, []string) {
