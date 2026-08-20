@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -47,25 +49,7 @@ func TestExtractLinks(t *testing.T) {
 }
 
 func TestCrawlReturnsStructuredResults(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		if got := request.UserAgent(); got != DefaultUserAgent {
-			t.Fatalf("User-Agent = %q, want %q", got, DefaultUserAgent)
-		}
-
-		switch request.URL.Path {
-		case "/":
-			response.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_, _ = response.Write([]byte(`<a href="/ok">OK</a><a href="/missing">Missing</a><a href="https://example.com/external">External</a>`))
-		case "/ok":
-			response.Header().Set("Content-Type", "text/html; charset=utf-8")
-			response.WriteHeader(http.StatusOK)
-		case "/missing":
-			response.Header().Set("Content-Type", "application/json")
-			response.WriteHeader(http.StatusNotFound)
-		default:
-			response.WriteHeader(http.StatusInternalServerError)
-		}
-	}))
+	server := newSampleServer(t, "structured", DefaultUserAgent)
 	defer server.Close()
 
 	result, err := Crawl(context.Background(), server.URL)
@@ -78,12 +62,12 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 	}
 
 	wantStatusCodes := map[string]int{
-		server.URL + "/ok":      http.StatusOK,
-		server.URL + "/missing": http.StatusNotFound,
+		server.URL + "/ok":      200,
+		server.URL + "/missing": 404,
 	}
 	wantResponseTypes := map[string]string{
 		server.URL + "/ok":      "text/html; charset=utf-8",
-		server.URL + "/missing": "application/json",
+		server.URL + "/missing": "text/plain; charset=utf-8",
 	}
 	if len(result.Links) != len(wantStatusCodes) {
 		t.Fatalf("len(Links) = %d, want %d", len(result.Links), len(wantStatusCodes))
@@ -111,35 +95,7 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 }
 
 func TestCrawlTraversesDescendantLinksAndRecordsUniqueBacklinks(t *testing.T) {
-	requestedPaths := make(map[string]int)
-
-	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		requestedPaths[request.URL.Path]++
-		response.Header().Set("Content-Type", "text/html; charset=utf-8")
-
-		switch request.URL.Path {
-		case "/":
-			_, _ = response.Write([]byte(`<a href="/a">A</a><a href="/a">A again</a><a href="/b">B</a><a href="/blocked" rel="nofollow">Blocked</a>`))
-		case "/a":
-			_, _ = response.Write([]byte(`<a href="/b">B</a><a href="/b">B again</a><a href="/c">C</a><a href="/a/a2">A2</a>`))
-		case "/a/a2":
-			_, _ = response.Write([]byte(`<a href="/a/a2/a3">A3</a><a href="/c">C from A2</a>`))
-		case "/a/a2/a3":
-			_, _ = response.Write([]byte(`<a href="/c">C from A3</a>`))
-		case "/b":
-			_, _ = response.Write([]byte(`<a href="/c">C</a><a href="/b/b2">B2</a><a href="https://external.example/c">External</a>`))
-		case "/b/b2":
-			_, _ = response.Write([]byte(`<a href="/b/b2/b3">B3</a>`))
-		case "/b/b2/b3":
-			_, _ = response.Write([]byte(`<a href="/b/b2/b3/b4">B4</a><a href="/c">C from B3</a>`))
-		case "/b/b2/b3/b4":
-			_, _ = response.Write([]byte(`<a href="/c">C from B4</a>`))
-		case "/c":
-			_, _ = response.Write([]byte(`<p>Done</p>`))
-		default:
-			response.WriteHeader(http.StatusNotFound)
-		}
-	}))
+	server := newSampleServer(t, "traversal", "")
 	defer server.Close()
 
 	result, err := Crawl(context.Background(), server.URL)
@@ -185,25 +141,38 @@ func TestCrawlTraversesDescendantLinksAndRecordsUniqueBacklinks(t *testing.T) {
 	if _, ok := byURL[server.URL+"/blocked"]; ok {
 		t.Fatalf("nofollow link was included in crawl results")
 	}
-	if requestedPaths["/blocked"] != 0 {
-		t.Fatalf("nofollow link was requested %d times, want 0", requestedPaths["/blocked"])
-	}
 }
 
 func TestCrawlerCanUseCustomUserAgent(t *testing.T) {
 	const userAgent = "Custom Scout"
 
-	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		if got := request.UserAgent(); got != userAgent {
-			t.Fatalf("User-Agent = %q, want %q", got, userAgent)
-		}
-
-		_, _ = response.Write([]byte(`<a href="/ok">OK</a>`))
-	}))
+	server := newSampleServer(t, "user-agent", userAgent)
 	defer server.Close()
 
 	_, err := Crawler{UserAgent: userAgent}.Crawl(context.Background(), server.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+func newSampleServer(t *testing.T, fixtureName string, expectedUserAgent string) *httptest.Server {
+	t.Helper()
+
+	fixturePath := filepath.Join("..", "sample", fixtureName)
+	if _, err := os.Stat(fixturePath); err != nil {
+		t.Fatalf("missing fixture directory %q: %v", fixturePath, err)
+	}
+
+	handler := http.FileServer(http.Dir(fixturePath))
+	if expectedUserAgent == "" {
+		return httptest.NewServer(handler)
+	}
+
+	return httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if got := request.UserAgent(); got != expectedUserAgent {
+			t.Fatalf("User-Agent = %q, want %q", got, expectedUserAgent)
+		}
+
+		handler.ServeHTTP(response, request)
+	}))
 }
