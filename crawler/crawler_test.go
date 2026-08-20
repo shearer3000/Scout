@@ -124,7 +124,7 @@ func TestCrawlTraversesDescendantLinksAndRecordsUniqueBacklinks(t *testing.T) {
 
 	byURL := result.ByURL()
 	wantBacklinks := map[string][]string{
-		server.URL + "/a":          {server.URL},
+		server.URL + "/a":          {server.URL, server.URL + "/c"},
 		server.URL + "/b":          {server.URL, server.URL + "/a"},
 		server.URL + "/c":          {server.URL + "/a", server.URL + "/b", server.URL + "/a/a2", server.URL + "/a/a2/a3", server.URL + "/b/b2/b3", server.URL + "/b/b2/b3/b4"},
 		server.URL + "/a/a2":       {server.URL + "/a"},
