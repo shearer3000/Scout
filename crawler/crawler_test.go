@@ -120,9 +120,19 @@ func TestCrawlTraversesDescendantLinksAndRecordsUniqueBacklinks(t *testing.T) {
 		case "/":
 			_, _ = response.Write([]byte(`<a href="/a">A</a><a href="/a">A again</a><a href="/b">B</a><a href="/blocked" rel="nofollow">Blocked</a>`))
 		case "/a":
-			_, _ = response.Write([]byte(`<a href="/b">B</a><a href="/b">B again</a><a href="/c">C</a>`))
+			_, _ = response.Write([]byte(`<a href="/b">B</a><a href="/b">B again</a><a href="/c">C</a><a href="/a/a2">A2</a>`))
+		case "/a/a2":
+			_, _ = response.Write([]byte(`<a href="/a/a2/a3">A3</a><a href="/c">C from A2</a>`))
+		case "/a/a2/a3":
+			_, _ = response.Write([]byte(`<a href="/c">C from A3</a>`))
 		case "/b":
-			_, _ = response.Write([]byte(`<a href="/c">C</a><a href="https://external.example/c">External</a>`))
+			_, _ = response.Write([]byte(`<a href="/c">C</a><a href="/b/b2">B2</a><a href="https://external.example/c">External</a>`))
+		case "/b/b2":
+			_, _ = response.Write([]byte(`<a href="/b/b2/b3">B3</a>`))
+		case "/b/b2/b3":
+			_, _ = response.Write([]byte(`<a href="/b/b2/b3/b4">B4</a><a href="/c">C from B3</a>`))
+		case "/b/b2/b3/b4":
+			_, _ = response.Write([]byte(`<a href="/c">C from B4</a>`))
 		case "/c":
 			_, _ = response.Write([]byte(`<p>Done</p>`))
 		default:
@@ -140,6 +150,11 @@ func TestCrawlTraversesDescendantLinksAndRecordsUniqueBacklinks(t *testing.T) {
 		server.URL + "/a",
 		server.URL + "/b",
 		server.URL + "/c",
+		server.URL + "/a/a2",
+		server.URL + "/b/b2",
+		server.URL + "/a/a2/a3",
+		server.URL + "/b/b2/b3",
+		server.URL + "/b/b2/b3/b4",
 	}
 	if len(result.Links) != len(wantLinks) {
 		t.Fatalf("len(Links) = %d, want %d", len(result.Links), len(wantLinks))
@@ -152,9 +167,14 @@ func TestCrawlTraversesDescendantLinksAndRecordsUniqueBacklinks(t *testing.T) {
 
 	byURL := result.ByURL()
 	wantBacklinks := map[string][]string{
-		server.URL + "/a": {server.URL},
-		server.URL + "/b": {server.URL, server.URL + "/a"},
-		server.URL + "/c": {server.URL + "/a", server.URL + "/b"},
+		server.URL + "/a":          {server.URL},
+		server.URL + "/b":          {server.URL, server.URL + "/a"},
+		server.URL + "/c":          {server.URL + "/a", server.URL + "/b", server.URL + "/a/a2", server.URL + "/a/a2/a3", server.URL + "/b/b2/b3", server.URL + "/b/b2/b3/b4"},
+		server.URL + "/a/a2":       {server.URL + "/a"},
+		server.URL + "/a/a2/a3":    {server.URL + "/a/a2"},
+		server.URL + "/b/b2":       {server.URL + "/b"},
+		server.URL + "/b/b2/b3":    {server.URL + "/b/b2"},
+		server.URL + "/b/b2/b3/b4": {server.URL + "/b/b2/b3"},
 	}
 	for link, backlinks := range wantBacklinks {
 		if !reflect.DeepEqual(byURL[link].Backlinks, backlinks) {
