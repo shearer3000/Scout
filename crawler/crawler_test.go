@@ -106,6 +106,57 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 	}
 }
 
+func TestCrawlTraversesDescendantLinksAndRecordsUniqueBacklinks(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		response.Header().Set("Content-Type", "text/html; charset=utf-8")
+
+		switch request.URL.Path {
+		case "/":
+			_, _ = response.Write([]byte(`<a href="/a">A</a><a href="/a">A again</a><a href="/b">B</a>`))
+		case "/a":
+			_, _ = response.Write([]byte(`<a href="/b">B</a><a href="/b">B again</a><a href="/c">C</a>`))
+		case "/b":
+			_, _ = response.Write([]byte(`<a href="/c">C</a><a href="https://external.example/c">External</a>`))
+		case "/c":
+			_, _ = response.Write([]byte(`<p>Done</p>`))
+		default:
+			response.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	result, err := Crawl(context.Background(), server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	wantLinks := []string{
+		server.URL + "/a",
+		server.URL + "/b",
+		server.URL + "/c",
+	}
+	if len(result.Links) != len(wantLinks) {
+		t.Fatalf("len(Links) = %d, want %d", len(result.Links), len(wantLinks))
+	}
+	for index, want := range wantLinks {
+		if result.Links[index].URL != want {
+			t.Fatalf("Links[%d].URL = %q, want %q", index, result.Links[index].URL, want)
+		}
+	}
+
+	byURL := result.ByURL()
+	wantBacklinks := map[string][]string{
+		server.URL + "/a": {server.URL},
+		server.URL + "/b": {server.URL, server.URL + "/a"},
+		server.URL + "/c": {server.URL + "/a", server.URL + "/b"},
+	}
+	for link, backlinks := range wantBacklinks {
+		if !reflect.DeepEqual(byURL[link].Backlinks, backlinks) {
+			t.Fatalf("Backlinks for %s = %#v, want %#v", link, byURL[link].Backlinks, backlinks)
+		}
+	}
+}
+
 func TestCrawlerCanUseCustomUserAgent(t *testing.T) {
 	const userAgent = "Custom Scout"
 

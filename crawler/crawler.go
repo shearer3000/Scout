@@ -1,10 +1,12 @@
 package crawler
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"golang.org/x/net/html"
@@ -27,6 +29,7 @@ type LinkResult struct {
 	StatusCode   int
 	ResponseType string
 	ResponseTime time.Duration
+	Backlinks    []string
 	Err          error
 }
 
@@ -40,30 +43,61 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 		return CrawlResult{}, errInvalidURL
 	}
 
-	response, err := crawler.getPage(ctx, pageURL.String())
-	if err != nil {
-		return CrawlResult{}, err
-	}
-	defer response.Body.Close()
+	seedURL := pageURL.String()
+	fetched := make(map[string]LinkResult)
+	visited := make(map[string]bool)
+	linksByURL := make(map[string]*LinkResult)
+	var linkOrder []string
+	queue := []string{seedURL}
 
-	links, err := extractLinks(response.Body, pageURL)
-	if err != nil {
-		return CrawlResult{}, err
+	for len(queue) > 0 {
+		currentURL := queue[0]
+		queue = queue[1:]
+
+		if visited[currentURL] {
+			continue
+		}
+		visited[currentURL] = true
+
+		pageResult, links := crawler.getPageResult(ctx, currentURL, pageURL.Host)
+		fetched[currentURL] = pageResult
+		if currentLink, ok := linksByURL[currentURL]; ok {
+			mergeLinkMetadata(currentLink, pageResult)
+		}
+
+		if pageResult.Err != nil {
+			if currentURL == seedURL {
+				return CrawlResult{}, pageResult.Err
+			}
+
+			continue
+		}
+
+		for _, link := range links {
+			linkResult, ok := linksByURL[link]
+			if !ok {
+				linkResult = &LinkResult{URL: link}
+				if fetchedResult, ok := fetched[link]; ok {
+					mergeLinkMetadata(linkResult, fetchedResult)
+				}
+
+				linksByURL[link] = linkResult
+				linkOrder = append(linkOrder, link)
+			}
+
+			addBacklink(linkResult, currentURL)
+			if !visited[link] {
+				queue = append(queue, link)
+			}
+		}
 	}
 
 	result := CrawlResult{
-		PageURL: pageURL.String(),
-		Links:   make([]LinkResult, 0, len(links)),
+		PageURL: seedURL,
+		Links:   make([]LinkResult, 0, len(linkOrder)),
 	}
-	for _, link := range links {
-		statusCode, responseType, responseTime, err := crawler.getResponseInfo(ctx, link)
-		result.Links = append(result.Links, LinkResult{
-			URL:          link,
-			StatusCode:   statusCode,
-			ResponseType: responseType,
-			ResponseTime: responseTime,
-			Err:          err,
-		})
+	for _, link := range linkOrder {
+		result.Links = append(result.Links, *linksByURL[link])
 	}
 
 	return result, nil
@@ -118,18 +152,53 @@ func extractLinks(reader io.Reader, baseURL *url.URL) ([]string, error) {
 	return links, nil
 }
 
-func (crawler Crawler) getResponseInfo(ctx context.Context, rawURL string) (int, string, time.Duration, error) {
+func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, allowedHost string) (LinkResult, []string) {
 	start := time.Now()
+	result := LinkResult{URL: rawURL}
 
 	response, err := crawler.getPage(ctx, rawURL)
 	if err != nil {
-		return 0, "", 0, err
+		result.Err = err
+		return result, nil
 	}
 	defer response.Body.Close()
 
-	_, _ = io.Copy(io.Discard, response.Body)
+	body, err := io.ReadAll(response.Body)
+	result.StatusCode = response.StatusCode
+	result.ResponseType = response.Header.Get("Content-Type")
+	result.ResponseTime = time.Since(start)
+	if err != nil {
+		result.Err = err
+		return result, nil
+	}
 
-	return response.StatusCode, response.Header.Get("Content-Type"), time.Since(start), nil
+	if result.ResponseType != "" && !strings.Contains(strings.ToLower(result.ResponseType), "text/html") {
+		return result, nil
+	}
+
+	pageURL, err := url.Parse(rawURL)
+	if err != nil {
+		result.Err = err
+		return result, nil
+	}
+
+	links, err := extractLinks(bytes.NewReader(body), pageURL)
+	if err != nil {
+		result.Err = err
+		return result, nil
+	}
+
+	var sameHostLinks []string
+	for _, link := range links {
+		linkURL, err := url.Parse(link)
+		if err != nil || linkURL.Host != allowedHost {
+			continue
+		}
+
+		sameHostLinks = append(sameHostLinks, link)
+	}
+
+	return result, sameHostLinks
 }
 
 func (crawler Crawler) getPage(ctx context.Context, rawURL string) (*http.Response, error) {
@@ -156,4 +225,21 @@ func (crawler Crawler) userAgent() string {
 	}
 
 	return DefaultUserAgent
+}
+
+func mergeLinkMetadata(link *LinkResult, metadata LinkResult) {
+	link.StatusCode = metadata.StatusCode
+	link.ResponseType = metadata.ResponseType
+	link.ResponseTime = metadata.ResponseTime
+	link.Err = metadata.Err
+}
+
+func addBacklink(link *LinkResult, backlink string) {
+	for _, existing := range link.Backlinks {
+		if existing == backlink {
+			return
+		}
+	}
+
+	link.Backlinks = append(link.Backlinks, backlink)
 }
