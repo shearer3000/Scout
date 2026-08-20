@@ -1,0 +1,115 @@
+package crawler
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestExtractLinks(t *testing.T) {
+	baseURL, err := url.Parse("https://example.com/docs/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	links, err := extractLinks(strings.NewReader(`
+		<html>
+			<body>
+				<a href="/about">About</a>
+				<a href="https://golang.org">Go</a>
+				<a href="https://example.com/contact">Contact</a>
+				<a href="/about">Duplicate</a>
+				<a>No href</a>
+				<a href="guide.html">Guide</a>
+			</body>
+		</html>
+	`), baseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{
+		"https://example.com/about",
+		"https://example.com/contact",
+		"https://example.com/docs/guide.html",
+	}
+	if !reflect.DeepEqual(links, want) {
+		t.Fatalf("links = %#v, want %#v", links, want)
+	}
+}
+
+func TestCrawlReturnsStructuredResults(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if got := request.UserAgent(); got != DefaultUserAgent {
+			t.Fatalf("User-Agent = %q, want %q", got, DefaultUserAgent)
+		}
+
+		switch request.URL.Path {
+		case "/":
+			_, _ = response.Write([]byte(`<a href="/ok">OK</a><a href="/missing">Missing</a><a href="https://example.com/external">External</a>`))
+		case "/ok":
+			response.WriteHeader(http.StatusOK)
+		case "/missing":
+			response.WriteHeader(http.StatusNotFound)
+		default:
+			response.WriteHeader(http.StatusInternalServerError)
+		}
+	}))
+	defer server.Close()
+
+	result, err := Crawl(context.Background(), server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if result.PageURL != server.URL {
+		t.Fatalf("PageURL = %q, want %q", result.PageURL, server.URL)
+	}
+
+	wantStatusCodes := map[string]int{
+		server.URL + "/ok":      http.StatusOK,
+		server.URL + "/missing": http.StatusNotFound,
+	}
+	if len(result.Links) != len(wantStatusCodes) {
+		t.Fatalf("len(Links) = %d, want %d", len(result.Links), len(wantStatusCodes))
+	}
+
+	for _, link := range result.Links {
+		if link.Err != nil {
+			t.Fatalf("link.Err for %s = %v", link.URL, link.Err)
+		}
+		if link.StatusCode != wantStatusCodes[link.URL] {
+			t.Fatalf("StatusCode for %s = %d, want %d", link.URL, link.StatusCode, wantStatusCodes[link.URL])
+		}
+		if link.ResponseTime <= 0 {
+			t.Fatalf("ResponseTime for %s = %s, want positive duration", link.URL, link.ResponseTime)
+		}
+	}
+
+	byURL := result.ByURL()
+	if len(byURL) != len(result.Links) {
+		t.Fatalf("len(ByURL()) = %d, want %d", len(byURL), len(result.Links))
+	}
+}
+
+func TestCrawlerCanUseCustomUserAgent(t *testing.T) {
+	const userAgent = "Custom Scout"
+
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if got := request.UserAgent(); got != userAgent {
+			t.Fatalf("User-Agent = %q, want %q", got, userAgent)
+		}
+
+		_, _ = response.Write([]byte(`<a href="/ok">OK</a>`))
+	}))
+	defer server.Close()
+
+	_, err := Crawler{UserAgent: userAgent}.Crawl(context.Background(), server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+}

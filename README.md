@@ -20,6 +20,19 @@ go run . https://example.com
 
 Each discovered same-domain link is printed on its own line with the URL, status code, and response time separated by tabs. Relative links are resolved against the page URL.
 
+The crawler logic is also available as a Go package:
+
+```go
+result, err := crawler.Crawl(ctx, "https://example.com")
+if err != nil {
+     // handle error
+}
+
+for _, link := range result.Links {
+     // link.URL, link.StatusCode, link.ResponseTime, link.Err
+}
+```
+
 Scout identifies its requests with this HTTP header:
 
 ```http
