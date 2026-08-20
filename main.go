@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"time"
 
 	"golang.org/x/net/html"
 )
@@ -37,13 +38,13 @@ func main() {
 	}
 
 	for _, link := range links {
-		statusCode, err := getStatusCode(link)
+		statusCode, responseTime, err := getResponseInfo(link)
 		if err != nil {
 			fmt.Printf("%s\t%s\n", link, "error")
 			continue
 		}
 
-		fmt.Println(formatLinkStatus(link, statusCode))
+		fmt.Println(formatLinkStatus(link, statusCode, responseTime))
 	}
 }
 
@@ -85,18 +86,20 @@ func extractLinks(reader io.Reader, baseURL *url.URL) ([]string, error) {
 	return links, nil
 }
 
-func getStatusCode(rawURL string) (int, error) {
+func getResponseInfo(rawURL string) (int, time.Duration, error) {
+	start := time.Now()
+
 	response, err := http.Get(rawURL)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	defer response.Body.Close()
 
 	_, _ = io.Copy(io.Discard, response.Body)
 
-	return response.StatusCode, nil
+	return response.StatusCode, time.Since(start), nil
 }
 
-func formatLinkStatus(link string, statusCode int) string {
-	return link + "\t" + strconv.Itoa(statusCode)
+func formatLinkStatus(link string, statusCode int, responseTime time.Duration) string {
+	return link + "\t" + strconv.Itoa(statusCode) + "\t" + responseTime.String()
 }

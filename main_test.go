@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestExtractLinks(t *testing.T) {
@@ -41,25 +42,28 @@ func TestExtractLinks(t *testing.T) {
 }
 
 func TestFormatLinkStatus(t *testing.T) {
-	got := formatLinkStatus("https://example.com/missing", 404)
-	want := "https://example.com/missing\t404"
+	got := formatLinkStatus("https://example.com/missing", 404, 250*time.Millisecond)
+	want := "https://example.com/missing\t404\t250ms"
 	if got != want {
 		t.Fatalf("formatLinkStatus() = %q, want %q", got, want)
 	}
 }
 
-func TestGetStatusCodeIncludesNonSuccessResponse(t *testing.T) {
+func TestGetResponseInfoIncludesNonSuccessResponse(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		response.WriteHeader(http.StatusNotFound)
 	}))
 	defer server.Close()
 
-	statusCode, err := getStatusCode(server.URL)
+	statusCode, responseTime, err := getResponseInfo(server.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	if statusCode != http.StatusNotFound {
 		t.Fatalf("statusCode = %d, want %d", statusCode, http.StatusNotFound)
+	}
+	if responseTime <= 0 {
+		t.Fatalf("responseTime = %s, want positive duration", responseTime)
 	}
 }
