@@ -18,7 +18,7 @@ Simple Go command line app that fetches a web page and prints same-domain anchor
 go run . https://example.com
 ```
 
-Each discovered same-domain link is printed on its own line with the URL, status code, and response time separated by tabs. Relative links are resolved against the page URL.
+Each discovered same-domain link is printed on its own line with the URL, status code, and response time in rounded milliseconds separated by tabs. Relative links are resolved against the page URL.
 
 The crawler logic is also available as a Go package:
 

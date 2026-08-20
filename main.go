@@ -33,5 +33,9 @@ func main() {
 }
 
 func formatLinkStatus(link string, statusCode int, responseTime time.Duration) string {
-	return link + "\t" + strconv.Itoa(statusCode) + "\t" + responseTime.String()
+	return link + "\t" + strconv.Itoa(statusCode) + "\t" + formatResponseTime(responseTime)
+}
+
+func formatResponseTime(responseTime time.Duration) string {
+	return strconv.FormatInt(responseTime.Round(time.Millisecond).Milliseconds(), 10) + "ms"
 }
