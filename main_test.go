@@ -67,3 +67,18 @@ func TestGetResponseInfoIncludesNonSuccessResponse(t *testing.T) {
 		t.Fatalf("responseTime = %s, want positive duration", responseTime)
 	}
 }
+
+func TestGetPageSendsCrawlerUserAgent(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if got := request.UserAgent(); got != crawlerUserAgent {
+			t.Fatalf("User-Agent = %q, want %q", got, crawlerUserAgent)
+		}
+	}))
+	defer server.Close()
+
+	response, err := getPage(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+}

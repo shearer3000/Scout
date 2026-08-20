@@ -20,6 +20,12 @@ go run . https://example.com
 
 Each discovered same-domain link is printed on its own line with the URL, status code, and response time separated by tabs. Relative links are resolved against the page URL.
 
+Scout identifies its requests with this HTTP header:
+
+```http
+User-Agent: Scout Crawler
+```
+
 
 
 ## ideas

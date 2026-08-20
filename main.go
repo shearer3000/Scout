@@ -12,6 +12,8 @@ import (
 	"golang.org/x/net/html"
 )
 
+const crawlerUserAgent = "Scout Crawler"
+
 func main() {
 	if len(os.Args) != 2 {
 		fmt.Fprintln(os.Stderr, "usage: scout <url>")
@@ -24,7 +26,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	response, err := http.Get(pageURL.String())
+	response, err := getPage(pageURL.String())
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error fetching page: %v\n", err)
 		os.Exit(1)
@@ -89,7 +91,7 @@ func extractLinks(reader io.Reader, baseURL *url.URL) ([]string, error) {
 func getResponseInfo(rawURL string) (int, time.Duration, error) {
 	start := time.Now()
 
-	response, err := http.Get(rawURL)
+	response, err := getPage(rawURL)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -98,6 +100,16 @@ func getResponseInfo(rawURL string) (int, time.Duration, error) {
 	_, _ = io.Copy(io.Discard, response.Body)
 
 	return response.StatusCode, time.Since(start), nil
+}
+
+func getPage(rawURL string) (*http.Response, error) {
+	request, err := http.NewRequest(http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("User-Agent", crawlerUserAgent)
+
+	return http.DefaultClient.Do(request)
 }
 
 func formatLinkStatus(link string, statusCode int, responseTime time.Duration) string {
