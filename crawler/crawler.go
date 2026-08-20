@@ -123,24 +123,33 @@ func extractLinks(reader io.Reader, baseURL *url.URL) ([]string, error) {
 	var walk func(*html.Node)
 	walk = func(node *html.Node) {
 		if node.Type == html.ElementNode && node.Data == "a" {
+			var href string
+			var rel string
 			for _, attribute := range node.Attr {
-				if attribute.Key != "href" || attribute.Val == "" {
-					continue
+				switch attribute.Key {
+				case "href":
+					href = attribute.Val
+				case "rel":
+					rel = attribute.Val
 				}
-
-				linkURL, err := url.Parse(attribute.Val)
-				if err != nil {
-					continue
-				}
-
-				resolvedURL := baseURL.ResolveReference(linkURL)
-				if resolvedURL.Host != baseURL.Host || seen[resolvedURL.String()] {
-					continue
-				}
-
-				seen[resolvedURL.String()] = true
-				links = append(links, resolvedURL.String())
 			}
+
+			if href == "" || hasNoFollow(rel) {
+				return
+			}
+
+			linkURL, err := url.Parse(href)
+			if err != nil {
+				return
+			}
+
+			resolvedURL := baseURL.ResolveReference(linkURL)
+			if resolvedURL.Host != baseURL.Host || seen[resolvedURL.String()] {
+				return
+			}
+
+			seen[resolvedURL.String()] = true
+			links = append(links, resolvedURL.String())
 		}
 
 		for child := node.FirstChild; child != nil; child = child.NextSibling {
@@ -150,6 +159,16 @@ func extractLinks(reader io.Reader, baseURL *url.URL) ([]string, error) {
 	walk(document)
 
 	return links, nil
+}
+
+func hasNoFollow(rel string) bool {
+	for _, token := range strings.Fields(strings.ToLower(rel)) {
+		if token == "nofollow" || token == "no-follow" {
+			return true
+		}
+	}
+
+	return false
 }
 
 func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, allowedHost string) (LinkResult, []string) {

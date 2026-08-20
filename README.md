@@ -18,7 +18,7 @@ Simple Go command line app that crawls same-domain anchor URLs found in a web pa
 go run . https://example.com
 ```
 
-Each discovered same-domain link is printed once on its own line with the URL, status code, response type, and response time in rounded milliseconds separated by tabs. Relative links are resolved against the page URL.
+Each discovered same-domain link is printed once on its own line with the URL, status code, response type, and response time in rounded milliseconds separated by tabs. Relative links are resolved against the page URL, and anchors marked with `rel="nofollow"` are skipped.
 
 The crawler logic is also available as a Go package:
 

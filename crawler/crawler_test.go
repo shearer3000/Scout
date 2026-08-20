@@ -23,6 +23,9 @@ func TestExtractLinks(t *testing.T) {
 				<a href="https://golang.org">Go</a>
 				<a href="https://example.com/contact">Contact</a>
 				<a href="/about">Duplicate</a>
+				<a href="/private" rel="nofollow">Private</a>
+				<a href="/legacy-private" rel="external no-follow">Legacy private</a>
+				<a href="/caps-private" rel="NOFOLLOW">Caps private</a>
 				<a>No href</a>
 				<a href="guide.html">Guide</a>
 			</body>
@@ -107,12 +110,15 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 }
 
 func TestCrawlTraversesDescendantLinksAndRecordsUniqueBacklinks(t *testing.T) {
+	requestedPaths := make(map[string]int)
+
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		requestedPaths[request.URL.Path]++
 		response.Header().Set("Content-Type", "text/html; charset=utf-8")
 
 		switch request.URL.Path {
 		case "/":
-			_, _ = response.Write([]byte(`<a href="/a">A</a><a href="/a">A again</a><a href="/b">B</a>`))
+			_, _ = response.Write([]byte(`<a href="/a">A</a><a href="/a">A again</a><a href="/b">B</a><a href="/blocked" rel="nofollow">Blocked</a>`))
 		case "/a":
 			_, _ = response.Write([]byte(`<a href="/b">B</a><a href="/b">B again</a><a href="/c">C</a>`))
 		case "/b":
@@ -154,6 +160,12 @@ func TestCrawlTraversesDescendantLinksAndRecordsUniqueBacklinks(t *testing.T) {
 		if !reflect.DeepEqual(byURL[link].Backlinks, backlinks) {
 			t.Fatalf("Backlinks for %s = %#v, want %#v", link, byURL[link].Backlinks, backlinks)
 		}
+	}
+	if _, ok := byURL[server.URL+"/blocked"]; ok {
+		t.Fatalf("nofollow link was included in crawl results")
+	}
+	if requestedPaths["/blocked"] != 0 {
+		t.Fatalf("nofollow link was requested %d times, want 0", requestedPaths["/blocked"])
 	}
 }
 
