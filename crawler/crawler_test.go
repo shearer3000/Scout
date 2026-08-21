@@ -22,6 +22,7 @@ func TestExtractLinks(t *testing.T) {
 		<html>
 			<body>
 				<a href="/about">About</a>
+				<a href="/cdn-cgi/challenge-platform/h/g/example">CDN CGI</a>
 				<a href="/ignore?#section">Ignore hash-prefixed query</a>
 				<a href="/faqs/#mailto:info@example.com">Ignore mailto fragment</a>
 				<a href="/faqs/#MailTo:team@example.com">Ignore mixed-case mailto fragment</a>
@@ -93,6 +94,9 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 	byURL := result.ByURL()
 	if len(byURL) != len(result.Links) {
 		t.Fatalf("len(ByURL()) = %d, want %d", len(byURL), len(result.Links))
+	}
+	if _, ok := byURL[server.URL+"/cdn-cgi/challenge-platform/h/g/example"]; ok {
+		t.Fatalf("ignored /cdn-cgi link was included in crawl results")
 	}
 }
 

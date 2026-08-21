@@ -14,6 +14,10 @@ import (
 
 const DefaultUserAgent = "Scout Crawler"
 
+var ignoredHrefPrefixes = []string{
+	"/cdn-cgi",
+}
+
 type Crawler struct {
 	Client    *http.Client
 	UserAgent string
@@ -204,8 +208,32 @@ func hasMailtoFragment(rawHref string) bool {
 	return strings.HasPrefix(decodedFragment, "mailto:")
 }
 
+func hasIgnoredPrefix(rawHref string) bool {
+	trimmedHref := strings.TrimSpace(rawHref)
+	if trimmedHref == "" {
+		return false
+	}
+
+	parsedHref, err := url.Parse(trimmedHref)
+	if err == nil {
+		for _, ignoredPrefix := range ignoredHrefPrefixes {
+			if strings.HasPrefix(parsedHref.Path, ignoredPrefix) {
+				return true
+			}
+		}
+	}
+
+	for _, ignoredPrefix := range ignoredHrefPrefixes {
+		if strings.HasPrefix(trimmedHref, ignoredPrefix) {
+			return true
+		}
+	}
+
+	return false
+}
+
 func shouldExcludeHref(rawHref string) bool {
-	return hasHashPrefixedQuery(rawHref) || hasMailtoFragment(rawHref)
+	return hasHashPrefixedQuery(rawHref) || hasMailtoFragment(rawHref) || hasIgnoredPrefix(rawHref)
 }
 
 func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, allowedHost string) (LinkResult, []string) {
