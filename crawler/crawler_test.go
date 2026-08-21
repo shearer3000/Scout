@@ -60,8 +60,8 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if result.PageURL != server.URL {
-		t.Fatalf("PageURL = %q, want %q", result.PageURL, server.URL)
+	if result.PageURL != server.URL+"/" {
+		t.Fatalf("PageURL = %q, want %q", result.PageURL, server.URL+"/")
 	}
 
 	wantStatusCodes := map[string]int{
@@ -130,8 +130,8 @@ func TestCrawlTraversesDescendantLinksAndRecordsUniqueBacklinks(t *testing.T) {
 
 	byURL := result.ByURL()
 	wantBacklinks := map[string][]string{
-		server.URL + "/a":          {server.URL, server.URL + "/c"},
-		server.URL + "/b":          {server.URL, server.URL + "/a"},
+		server.URL + "/a":          {server.URL + "/", server.URL + "/c"},
+		server.URL + "/b":          {server.URL + "/", server.URL + "/a"},
 		server.URL + "/c":          {server.URL + "/a", server.URL + "/b", server.URL + "/a/a2", server.URL + "/a/a2/a3", server.URL + "/b/b2/b3", server.URL + "/b/b2/b3/b4"},
 		server.URL + "/a/a2":       {server.URL + "/a"},
 		server.URL + "/a/a2/a3":    {server.URL + "/a/a2"},
@@ -146,6 +146,54 @@ func TestCrawlTraversesDescendantLinksAndRecordsUniqueBacklinks(t *testing.T) {
 	}
 	if _, ok := byURL[server.URL+"/blocked"]; ok {
 		t.Fatalf("nofollow link was included in crawl results")
+	}
+}
+
+func TestCrawlNormalizesSeedURLTrailingSlash(t *testing.T) {
+	server := newSampleServer(t, "structured", "")
+	defer server.Close()
+
+	withoutSlash, err := Crawl(context.Background(), server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	withSlash, err := Crawl(context.Background(), server.URL+"/")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if withoutSlash.PageURL != withSlash.PageURL {
+		t.Fatalf("PageURL mismatch: without slash = %q, with slash = %q", withoutSlash.PageURL, withSlash.PageURL)
+	}
+	if withoutSlash.PageURL != server.URL+"/" {
+		t.Fatalf("PageURL = %q, want %q", withoutSlash.PageURL, server.URL+"/")
+	}
+
+	withoutByURL := withoutSlash.ByURL()
+	withByURL := withSlash.ByURL()
+	if len(withoutByURL) != len(withByURL) {
+		t.Fatalf("link count mismatch: without slash = %d, with slash = %d", len(withoutByURL), len(withByURL))
+	}
+
+	for link, without := range withoutByURL {
+		with, ok := withByURL[link]
+		if !ok {
+			t.Fatalf("missing link in with-slash crawl: %s", link)
+		}
+
+		if without.StatusCode != with.StatusCode {
+			t.Fatalf("StatusCode mismatch for %s: without slash = %d, with slash = %d", link, without.StatusCode, with.StatusCode)
+		}
+		if without.ResponseType != with.ResponseType {
+			t.Fatalf("ResponseType mismatch for %s: without slash = %q, with slash = %q", link, without.ResponseType, with.ResponseType)
+		}
+		if !reflect.DeepEqual(without.Backlinks, with.Backlinks) {
+			t.Fatalf("Backlinks mismatch for %s: without slash = %#v, with slash = %#v", link, without.Backlinks, with.Backlinks)
+		}
+		if (without.Err == nil) != (with.Err == nil) {
+			t.Fatalf("Err mismatch for %s", link)
+		}
 	}
 }
 

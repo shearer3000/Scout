@@ -47,6 +47,8 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 		return CrawlResult{}, errInvalidURL
 	}
 
+	normalizeURLPathTrailingSlash(pageURL)
+
 	seedURL := pageURL.String()
 	fetched := make(map[string]LinkResult)
 	visited := make(map[string]bool)
@@ -326,4 +328,15 @@ func addBacklink(link *LinkResult, backlink string) {
 	}
 
 	link.Backlinks = append(link.Backlinks, backlink)
+}
+
+func normalizeURLPathTrailingSlash(pageURL *url.URL) {
+	if pageURL.Path == "" {
+		pageURL.Path = "/"
+		return
+	}
+
+	if !strings.HasSuffix(pageURL.Path, "/") {
+		pageURL.Path += "/"
+	}
 }
