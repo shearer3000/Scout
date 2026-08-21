@@ -42,7 +42,7 @@ User-Agent: Scout Crawler
 
 
 ## ideas
-* webapp UI harness (interactive progress updates via htmx, to contrast with SPAs)
+* webapp UI harness "scout.app" (interactive progress updates via htmx, to contrast with SPAs)
 * report on "heavy" images
 * flags an image not using a crop
 * images without alt text (but not trying to be a replacement for a proper SEO tool...)
