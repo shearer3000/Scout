@@ -13,8 +13,9 @@ import (
 
 func main() {
 	includeAssets := flag.Bool("assets", false, "include common asset URLs (pdf/images) in results")
+	includeAssetsShort := flag.Bool("a", false, "shortcut for --assets")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: scout [--assets] <url>")
+		fmt.Fprintln(os.Stderr, "usage: scout [-a|--assets] <url>")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -24,7 +25,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	result, err := crawler.Crawler{IncludeAssets: *includeAssets}.Crawl(context.Background(), flag.Arg(0))
+	result, err := crawler.Crawler{IncludeAssets: *includeAssets || *includeAssetsShort}.Crawl(context.Background(), flag.Arg(0))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error crawling page: %v\n", err)
 		os.Exit(1)
