@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"sort"
 	"strings"
 	"time"
 
@@ -119,6 +120,7 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 		PageURL: seedURL,
 		Links:   make([]LinkResult, 0, len(linkOrder)),
 	}
+	sort.Strings(linkOrder)
 	for _, link := range linkOrder {
 		result.Links = append(result.Links, *linksByURL[link])
 	}

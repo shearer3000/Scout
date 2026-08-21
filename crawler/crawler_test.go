@@ -142,13 +142,13 @@ func TestCrawlTraversesDescendantLinksAndRecordsUniqueBacklinks(t *testing.T) {
 
 	wantLinks := []string{
 		server.URL + "/a",
-		server.URL + "/b",
-		server.URL + "/c",
 		server.URL + "/a/a2",
-		server.URL + "/b/b2",
 		server.URL + "/a/a2/a3",
+		server.URL + "/b",
+		server.URL + "/b/b2",
 		server.URL + "/b/b2/b3",
 		server.URL + "/b/b2/b3/b4",
+		server.URL + "/c",
 	}
 	if len(result.Links) != len(wantLinks) {
 		t.Fatalf("len(Links) = %d, want %d", len(result.Links), len(wantLinks))
