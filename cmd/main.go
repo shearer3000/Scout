@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"os"
 	"strconv"
@@ -11,12 +12,19 @@ import (
 )
 
 func main() {
-	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: scout <url>")
+	includeAssets := flag.Bool("assets", false, "include common asset URLs (pdf/images) in results")
+	flag.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: scout [--assets] <url>")
+		flag.PrintDefaults()
+	}
+	flag.Parse()
+
+	if flag.NArg() != 1 {
+		flag.Usage()
 		os.Exit(1)
 	}
 
-	result, err := crawler.Crawl(context.Background(), os.Args[1])
+	result, err := crawler.Crawler{IncludeAssets: *includeAssets}.Crawl(context.Background(), flag.Arg(0))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error crawling page: %v\n", err)
 		os.Exit(1)

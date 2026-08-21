@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"time"
 
@@ -18,9 +19,25 @@ var ignoredHrefPrefixes = []string{
 	"/cdn-cgi",
 }
 
+var assetExtensions = map[string]bool{
+	".pdf":  true,
+	".jpg":  true,
+	".jpeg": true,
+	".png":  true,
+	".gif":  true,
+	".webp": true,
+	".avif": true,
+	".svg":  true,
+	".bmp":  true,
+	".ico":  true,
+	".tif":  true,
+	".tiff": true,
+}
+
 type Crawler struct {
-	Client    *http.Client
-	UserAgent string
+	Client        *http.Client
+	UserAgent     string
+	IncludeAssets bool
 }
 
 type CrawlResult struct {
@@ -118,7 +135,7 @@ func (result CrawlResult) ByURL() map[string]LinkResult {
 	return byURL
 }
 
-func extractLinks(reader io.Reader, baseURL *url.URL) ([]string, error) {
+func extractLinks(reader io.Reader, baseURL *url.URL, includeAssets bool) ([]string, error) {
 	document, err := html.Parse(reader)
 	if err != nil {
 		return nil, err
@@ -144,7 +161,7 @@ func extractLinks(reader io.Reader, baseURL *url.URL) ([]string, error) {
 				return
 			}
 
-			if shouldExcludeHref(href) {
+			if shouldExcludeHref(href, includeAssets) {
 				return
 			}
 
@@ -234,8 +251,12 @@ func hasIgnoredPrefix(rawHref string) bool {
 	return false
 }
 
-func shouldExcludeHref(rawHref string) bool {
-	return hasHashPrefixedQuery(rawHref) || hasMailtoFragment(rawHref) || hasIgnoredPrefix(rawHref)
+func shouldExcludeHref(rawHref string, includeAssets bool) bool {
+	if hasHashPrefixedQuery(rawHref) || hasMailtoFragment(rawHref) || hasIgnoredPrefix(rawHref) {
+		return true
+	}
+
+	return !includeAssets && hasAssetExtension(rawHref)
 }
 
 func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, allowedHost string) (LinkResult, []string) {
@@ -258,6 +279,10 @@ func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, allowed
 		return result, nil
 	}
 
+	if crawler.isAssetURL(rawURL) {
+		return result, nil
+	}
+
 	if result.ResponseType != "" && !strings.Contains(strings.ToLower(result.ResponseType), "text/html") {
 		return result, nil
 	}
@@ -268,7 +293,7 @@ func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, allowed
 		return result, nil
 	}
 
-	links, err := extractLinks(bytes.NewReader(body), pageURL)
+	links, err := extractLinks(bytes.NewReader(body), pageURL, crawler.IncludeAssets)
 	if err != nil {
 		result.Err = err
 		return result, nil
@@ -339,4 +364,21 @@ func normalizeURLPathTrailingSlash(pageURL *url.URL) {
 	if !strings.HasSuffix(pageURL.Path, "/") {
 		pageURL.Path += "/"
 	}
+}
+
+func hasAssetExtension(rawHref string) bool {
+	parsedHref, err := url.Parse(strings.TrimSpace(rawHref))
+	if err != nil {
+		return false
+	}
+
+	return assetExtensions[strings.ToLower(path.Ext(parsedHref.Path))]
+}
+
+func (crawler Crawler) isAssetURL(rawURL string) bool {
+	if !crawler.IncludeAssets {
+		return false
+	}
+
+	return hasAssetExtension(rawURL)
 }

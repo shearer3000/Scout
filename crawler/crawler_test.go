@@ -22,6 +22,7 @@ func TestExtractLinks(t *testing.T) {
 		<html>
 			<body>
 				<a href="/about">About</a>
+				<a href="/brochure.pdf">Brochure</a>
 				<a href="/cdn-cgi/challenge-platform/h/g/example">CDN CGI</a>
 				<a href="/ignore?#section">Ignore hash-prefixed query</a>
 				<a href="/faqs/#mailto:info@example.com">Ignore mailto fragment</a>
@@ -36,7 +37,7 @@ func TestExtractLinks(t *testing.T) {
 				<a href="guide.html">Guide</a>
 			</body>
 		</html>
-	`), baseURL)
+	`), baseURL, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,6 +46,33 @@ func TestExtractLinks(t *testing.T) {
 		"https://example.com/about",
 		"https://example.com/contact",
 		"https://example.com/docs/guide.html",
+	}
+	if !reflect.DeepEqual(links, want) {
+		t.Fatalf("links = %#v, want %#v", links, want)
+	}
+}
+
+func TestExtractLinksIncludesAssetsWhenEnabled(t *testing.T) {
+	baseURL, err := url.Parse("https://example.com/docs/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	links, err := extractLinks(strings.NewReader(`
+		<html>
+			<body>
+				<a href="/brochure.pdf">Brochure</a>
+				<a href="/image.jpg">Image</a>
+			</body>
+		</html>
+	`), baseURL, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{
+		"https://example.com/brochure.pdf",
+		"https://example.com/image.jpg",
 	}
 	if !reflect.DeepEqual(links, want) {
 		t.Fatalf("links = %#v, want %#v", links, want)
@@ -97,6 +125,9 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 	}
 	if _, ok := byURL[server.URL+"/cdn-cgi/challenge-platform/h/g/example"]; ok {
 		t.Fatalf("ignored /cdn-cgi link was included in crawl results")
+	}
+	if _, ok := byURL[server.URL+"/brochure.pdf"]; ok {
+		t.Fatalf("asset link was included in crawl results while IncludeAssets is disabled")
 	}
 }
 
@@ -206,6 +237,51 @@ func TestCrawlerCanUseCustomUserAgent(t *testing.T) {
 	_, err := Crawler{UserAgent: userAgent}.Crawl(context.Background(), server.URL)
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCrawlIncludesAssetsWithoutDeepCrawlingAssets(t *testing.T) {
+	assetRequests := 0
+	childRequests := 0
+
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/":
+			response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = response.Write([]byte(`<html><body><a href="/asset.pdf">Asset</a></body></html>`))
+		case "/asset.pdf":
+			assetRequests++
+			// This intentionally returns HTML to ensure crawler logic, not content type, prevents deep crawling.
+			response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = response.Write([]byte(`<html><body><a href="/asset-child">Child</a></body></html>`))
+		case "/asset-child":
+			childRequests++
+			response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = response.Write([]byte(`<html><body>child</body></html>`))
+		default:
+			http.NotFound(response, request)
+		}
+	}))
+	defer server.Close()
+
+	result, err := Crawler{IncludeAssets: true}.Crawl(context.Background(), server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	byURL := result.ByURL()
+	assetURL := server.URL + "/asset.pdf"
+	if _, ok := byURL[assetURL]; !ok {
+		t.Fatalf("asset URL %q was not included in crawl results", assetURL)
+	}
+	if _, ok := byURL[server.URL+"/asset-child"]; ok {
+		t.Fatalf("asset child URL was discovered, asset links should not be deep crawled")
+	}
+	if assetRequests != 1 {
+		t.Fatalf("asset request count = %d, want 1", assetRequests)
+	}
+	if childRequests != 0 {
+		t.Fatalf("asset child request count = %d, want 0", childRequests)
 	}
 }
 
