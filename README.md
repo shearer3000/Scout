@@ -9,8 +9,7 @@
  ▀████████▀ ▀████████  ▀███████▀   ▀████████     ███     
 
 ```
-
-Simple Go command line app that crawls same-domain anchor URLs found in a web page and prints their status codes, response types, and response times.
+Simple Go app for plain HTTP GET crawling of same-domain anchor URLs found in a web page and prints their status codes, response types, and response times.
 
 ## Usage
 
@@ -57,6 +56,7 @@ User-Agent: Scout Crawler
 
 ## ideas
 * webapp UI harness "scout.app" (interactive progress updates via htmx, to contrast with SPAs)
+* support  JS-rendered SPA content: github.com/chromedp/chromedp
 * report on "heavy" images
 * flags an image not using a crop
 * images without alt text (but not trying to be a replacement for a proper SEO tool...)
