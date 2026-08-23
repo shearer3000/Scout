@@ -23,8 +23,7 @@ var ignoredHrefPrefixes = []string{
 	"/cdn-cgi",
 }
 
-var assetExtensions = map[string]bool{
-	".pdf":  true,
+var mediaExtensions = map[string]bool{
 	".jpg":  true,
 	".jpeg": true,
 	".png":  true,
@@ -36,7 +35,31 @@ var assetExtensions = map[string]bool{
 	".ico":  true,
 	".tif":  true,
 	".tiff": true,
+	".mp3":  true,
+	".wav":  true,
+	".mp4":  true,
+	".webm": true,
+	".mov":  true,
 }
+
+var docExtensions = map[string]bool{
+	".pdf":  true,
+	".doc":  true,
+	".docx": true,
+	".xls":  true,
+	".xlsx": true,
+	".ppt":  true,
+	".pptx": true,
+	".csv":  true,
+	".txt":  true,
+	".rtf":  true,
+	".odt":  true,
+	".ods":  true,
+	".odp":  true,
+	".zip":  true,
+}
+
+var assetExtensions = mergeExtensionGroups(mediaExtensions, docExtensions)
 
 type Crawler struct {
 	Client        *http.Client
@@ -161,6 +184,17 @@ func (link LinkResult) HasWarning(threshold time.Duration) bool {
 
 func isSuccessStatusCode(statusCode int) bool {
 	return statusCode >= 200 && statusCode <= 299
+}
+
+func mergeExtensionGroups(groups ...map[string]bool) map[string]bool {
+	merged := make(map[string]bool)
+	for _, group := range groups {
+		for extension := range group {
+			merged[extension] = true
+		}
+	}
+
+	return merged
 }
 
 func extractLinks(reader io.Reader, baseURL *url.URL, includeAssets bool) ([]string, error) {
