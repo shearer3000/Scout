@@ -14,8 +14,11 @@ import (
 func main() {
 	includeAssets := flag.Bool("assets", false, "include common asset URLs (pdf/images) in results")
 	includeAssetsShort := flag.Bool("a", false, "shortcut for --assets")
+	warningsOnly := flag.Bool("warning", false, "show problem links only")
+	warningsOnlyShort := flag.Bool("w", false, "shortcut for --warning")
+	warningThreshold := flag.Duration("warning-threshold", crawler.DefaultWarningThreshold, "response time threshold for --warning")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: scout [-a|--assets] <url>")
+		fmt.Fprintln(os.Stderr, "usage: scout [-a|--assets] [-w|--warning] [--warning-threshold duration] <url>")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -31,7 +34,13 @@ func main() {
 		os.Exit(1)
 	}
 
-	for _, link := range result.Links {
+	warningMode := *warningsOnly || *warningsOnlyShort
+	links := result.Links
+	if warningMode {
+		links = result.Warnings(*warningThreshold)
+	}
+
+	for _, link := range links {
 		if link.Err != nil {
 			fmt.Printf("%s\t%s\n", link.URL, "error")
 			continue

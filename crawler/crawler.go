@@ -14,7 +14,10 @@ import (
 	"golang.org/x/net/html"
 )
 
-const DefaultUserAgent = "Scout Crawler"
+const (
+	DefaultUserAgent        = "Scout Crawler"
+	DefaultWarningThreshold = 500 * time.Millisecond
+)
 
 var ignoredHrefPrefixes = []string{
 	"/cdn-cgi",
@@ -135,6 +138,29 @@ func (result CrawlResult) ByURL() map[string]LinkResult {
 	}
 
 	return byURL
+}
+
+func (result CrawlResult) Warnings(threshold time.Duration) []LinkResult {
+	warnings := make([]LinkResult, 0)
+	for _, link := range result.Links {
+		if link.HasWarning(threshold) {
+			warnings = append(warnings, link)
+		}
+	}
+
+	return warnings
+}
+
+func (link LinkResult) HasWarning(threshold time.Duration) bool {
+	if link.Err != nil {
+		return true
+	}
+
+	return !isSuccessStatusCode(link.StatusCode) || link.ResponseTime > threshold
+}
+
+func isSuccessStatusCode(statusCode int) bool {
+	return statusCode >= 200 && statusCode <= 299
 }
 
 func extractLinks(reader io.Reader, baseURL *url.URL, includeAssets bool) ([]string, error) {
