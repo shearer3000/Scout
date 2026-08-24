@@ -87,10 +87,9 @@ func (line progressLine) Done() {
 
 func formatProgressLine(progress crawler.Progress) string {
 	return fmt.Sprintf(
-		"crawling %d checked, %d queued, %d found",
+		"crawling %d checked, %d queued",
 		progress.Checked,
 		progress.Queued,
-		progress.Found,
 	)
 }
 

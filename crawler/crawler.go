@@ -108,22 +108,25 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 	linksByURL := make(map[string]*LinkResult)
 	var linkOrder []string
 	queue := []string{seedURL}
+	queued := map[string]bool{seedURL: true}
 
 	for len(queue) > 0 {
 		currentURL := queue[0]
 		queue = queue[1:]
+		delete(queued, currentURL)
 
 		if visited[currentURL] {
 			continue
 		}
 		visited[currentURL] = true
-		crawler.reportProgress(len(visited), len(queue), len(linksByURL))
+		crawler.reportProgress(len(fetched), len(queue), len(linksByURL))
 
 		pageResult, links := crawler.getPageResult(ctx, currentURL, pageURL.Host)
 		fetched[currentURL] = pageResult
 		if currentLink, ok := linksByURL[currentURL]; ok {
 			mergeLinkMetadata(currentLink, pageResult)
 		}
+		crawler.reportProgress(len(fetched), len(queue), len(linksByURL))
 
 		if pageResult.Err != nil {
 			if currentURL == seedURL {
@@ -146,11 +149,12 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 			}
 
 			addBacklink(linkResult, currentURL)
-			if !visited[link] {
+			if !visited[link] && !queued[link] {
 				queue = append(queue, link)
+				queued[link] = true
 			}
 		}
-		crawler.reportProgress(len(visited), len(queue), len(linksByURL))
+		crawler.reportProgress(len(fetched), len(queue), len(linksByURL))
 	}
 
 	result := CrawlResult{
