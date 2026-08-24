@@ -9,7 +9,7 @@
  ▀████████▀ ▀████████  ▀███████▀   ▀████████     ███     
 
 ```
-Simple Go app for plain HTTP GET crawling of same-domain anchor URLs found in a web page and prints their status codes, response types, and response times.
+Simple Go app for plain HTTP GET crawling of same-domain anchor URLs found in a web page and prints their status codes, response types, response times, and overall crawl time.
 
 ## Usage
 
@@ -53,7 +53,7 @@ Warning mode prints links with non-2xx response codes, response times over `500m
 go run ./cmd --warning --warning-threshold 750ms https://example.com
 ```
 
-Each discovered same-domain link is printed once on its own line with the URL, status code, response type, and response time in rounded milliseconds separated by tabs. Relative links are resolved against the page URL, and anchors marked with `rel="nofollow"` are skipped.
+Each discovered same-domain link is printed once on its own line with the URL, status code, response type, and response time in rounded milliseconds separated by tabs. After the link rows, Scout prints the overall crawl time in seconds to one decimal place. Relative links are resolved against the page URL, and anchors marked with `rel="nofollow"` are skipped.
 
 By default, common asset links (for example `.pdf`, `.jpg`, `.png`) are excluded. Use `--assets` to include them in output; even when included, Scout does not recursively crawl links found from those asset URLs.
 
@@ -68,6 +68,8 @@ if err != nil {
 for _, link := range result.Links {
      // link.URL, link.StatusCode, link.ResponseType, link.ResponseTime, link.Backlinks, link.Err
 }
+
+// result.Duration contains the overall crawl duration.
 
 warnings := result.Warnings(crawler.DefaultWarningThreshold)
 for _, link := range warnings {

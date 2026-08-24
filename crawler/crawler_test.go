@@ -140,6 +140,9 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 	if result.PageURL != server.URL+"/" {
 		t.Fatalf("PageURL = %q, want %q", result.PageURL, server.URL+"/")
 	}
+	if result.Duration <= 0 {
+		t.Fatalf("Duration = %s, want positive duration", result.Duration)
+	}
 
 	wantStatusCodes := map[string]int{
 		server.URL + "/ok":      200,

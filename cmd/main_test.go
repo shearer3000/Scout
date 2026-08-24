@@ -30,6 +30,14 @@ func TestFormatResponseTimeRoundsToNearestMillisecond(t *testing.T) {
 	}
 }
 
+func TestFormatOverallTimeRoundsToOneDecimalPlace(t *testing.T) {
+	got := formatOverallTime(1234 * time.Millisecond)
+	want := "1.2s"
+	if got != want {
+		t.Fatalf("formatOverallTime() = %q, want %q", got, want)
+	}
+}
+
 func TestExpandCombinedShortFlags(t *testing.T) {
 	testCases := []struct {
 		name string

@@ -68,8 +68,9 @@ type Crawler struct {
 }
 
 type CrawlResult struct {
-	PageURL string
-	Links   []LinkResult
+	PageURL  string
+	Links    []LinkResult
+	Duration time.Duration
 }
 
 type LinkResult struct {
@@ -90,6 +91,7 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 	if err != nil || pageURL.Scheme == "" || pageURL.Host == "" {
 		return CrawlResult{}, errInvalidURL
 	}
+	start := time.Now()
 
 	normalizeURLPathTrailingSlash(pageURL)
 
@@ -150,6 +152,7 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 	for _, link := range linkOrder {
 		result.Links = append(result.Links, *linksByURL[link])
 	}
+	result.Duration = time.Since(start)
 
 	return result, nil
 }

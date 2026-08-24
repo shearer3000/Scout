@@ -48,6 +48,8 @@ func main() {
 
 		fmt.Println(formatLinkStatus(link.URL, link.StatusCode, link.ResponseType, link.ResponseTime))
 	}
+
+	fmt.Printf("overall\t%s\n", formatOverallTime(result.Duration))
 }
 
 func expandCombinedShortFlags(args []string) []string {
@@ -94,4 +96,8 @@ func formatResponseType(responseType string) string {
 
 func formatResponseTime(responseTime time.Duration) string {
 	return strconv.FormatInt(responseTime.Round(time.Millisecond).Milliseconds(), 10) + "ms"
+}
+
+func formatOverallTime(duration time.Duration) string {
+	return fmt.Sprintf("%.1fs", duration.Seconds())
 }
