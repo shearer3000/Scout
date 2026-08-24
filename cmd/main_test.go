@@ -1,7 +1,6 @@
 package main
 
 import (
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -111,44 +110,44 @@ func TestProgressLineDoesNotWriteWhenDisabled(t *testing.T) {
 	}
 }
 
-func TestExpandCombinedShortFlags(t *testing.T) {
+func TestNormalizeOutputFilter(t *testing.T) {
 	testCases := []struct {
-		name string
-		args []string
-		want []string
+		name    string
+		raw     string
+		want    string
+		wantErr bool
 	}{
 		{
-			name: "combined assets warning",
-			args: []string{"-aw", "https://example.com"},
-			want: []string{"-a", "-w", "https://example.com"},
+			name: "all",
+			raw:  "all",
+			want: "all",
 		},
 		{
-			name: "combined warning assets",
-			args: []string{"-wa", "https://example.com"},
-			want: []string{"-w", "-a", "https://example.com"},
+			name: "warnings",
+			raw:  "warnings",
+			want: "warnings",
 		},
 		{
-			name: "already separate",
-			args: []string{"-a", "-w", "https://example.com"},
-			want: []string{"-a", "-w", "https://example.com"},
+			name: "trimmed and case-insensitive",
+			raw:  "  WaRnInGs ",
+			want: "warnings",
 		},
 		{
-			name: "long flags unchanged",
-			args: []string{"--assets", "--warning", "https://example.com"},
-			want: []string{"--assets", "--warning", "https://example.com"},
-		},
-		{
-			name: "unknown short cluster unchanged",
-			args: []string{"-ax", "https://example.com"},
-			want: []string{"-ax", "https://example.com"},
+			name:    "invalid",
+			raw:     "problems",
+			wantErr: true,
 		},
 	}
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			got := expandCombinedShortFlags(testCase.args)
-			if !reflect.DeepEqual(got, testCase.want) {
-				t.Fatalf("expandCombinedShortFlags() = %v, want %v", got, testCase.want)
+			got, err := normalizeOutputFilter(testCase.raw)
+			if (err != nil) != testCase.wantErr {
+				t.Fatalf("normalizeOutputFilter() error = %v, wantErr %v", err, testCase.wantErr)
+			}
+
+			if got != testCase.want {
+				t.Fatalf("normalizeOutputFilter() = %q, want %q", got, testCase.want)
 			}
 		})
 	}

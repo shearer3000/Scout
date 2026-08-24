@@ -29,28 +29,16 @@ Shortcut form:
 go run ./cmd -a https://example.com
 ```
 
-To show only problem links, use warning mode:
+To show only warning links, use output filtering:
 
 ```sh
-go run ./cmd --warning https://example.com
+go run ./cmd --filter warnings https://example.com
 ```
 
-Shortcut form:
+Warning filtering prints links with non-2xx response codes, response times over `500ms`, crawl errors, or asset responses over size thresholds. The response-time threshold can be changed:
 
 ```sh
-go run ./cmd -w https://example.com
-```
-
-Flags can be combined, for example:
-
-```sh
-go run ./cmd -aw https://example.com
-```
-
-Warning mode prints links with non-2xx response codes, response times over `500ms`, or crawl errors. The response-time threshold can be changed:
-
-```sh
-go run ./cmd --warning --warning-threshold 750ms https://example.com
+go run ./cmd --filter warnings --response-time-threshold 750ms https://example.com
 ```
 
 Each discovered same-domain link is printed once on its own line with the URL, status code, response type, and response time in rounded milliseconds separated by tabs. After the link rows, Scout prints a single summary line in the format `[0.0s] urls N`. Relative links are resolved against the page URL, and anchors marked with `rel="nofollow"` are skipped.
@@ -71,7 +59,7 @@ for _, link := range result.Links {
 
 // result.Duration contains the overall crawl duration.
 
-warnings := result.Warnings(crawler.DefaultWarningThreshold)
+warnings := result.Warnings(crawler.DefaultResponseTimeWarningThreshold)
 for _, link := range warnings {
      // links with non-2xx status codes, slow responses, or crawl errors
 }
