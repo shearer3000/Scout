@@ -208,28 +208,28 @@ func TestExtractSourceElementURLs(t *testing.T) {
 
 func TestLinkResultHasWarningForNonSuccessStatusCode(t *testing.T) {
 	link := LinkResult{StatusCode: 404, ResponseTime: 10 * time.Millisecond}
-	if !link.HasWarning(DefaultWarningThreshold) {
+	if !link.HasWarning(DefaultResponseTimeWarningThreshold) {
 		t.Fatal("HasWarning() = false, want true for non-success status code")
 	}
 }
 
 func TestLinkResultHasWarningForSlowResponse(t *testing.T) {
-	link := LinkResult{StatusCode: 200, ResponseTime: DefaultWarningThreshold + time.Millisecond}
-	if !link.HasWarning(DefaultWarningThreshold) {
+	link := LinkResult{StatusCode: 200, ResponseTime: DefaultResponseTimeWarningThreshold + time.Millisecond}
+	if !link.HasWarning(DefaultResponseTimeWarningThreshold) {
 		t.Fatal("HasWarning() = false, want true for slow response")
 	}
 }
 
 func TestLinkResultHasWarningIgnoresFastSuccess(t *testing.T) {
-	link := LinkResult{StatusCode: 204, ResponseTime: DefaultWarningThreshold}
-	if link.HasWarning(DefaultWarningThreshold) {
+	link := LinkResult{StatusCode: 204, ResponseTime: DefaultResponseTimeWarningThreshold}
+	if link.HasWarning(DefaultResponseTimeWarningThreshold) {
 		t.Fatal("HasWarning() = true, want false for success at threshold")
 	}
 }
 
 func TestLinkResultHasWarningForError(t *testing.T) {
 	link := LinkResult{Err: errors.New("boom")}
-	if !link.HasWarning(DefaultWarningThreshold) {
+	if !link.HasWarning(DefaultResponseTimeWarningThreshold) {
 		t.Fatal("HasWarning() = false, want true for link error")
 	}
 }
@@ -238,10 +238,10 @@ func TestCrawlResultWarnings(t *testing.T) {
 	result := CrawlResult{Links: []LinkResult{
 		{URL: "https://example.com/ok", StatusCode: 200, ResponseTime: 10 * time.Millisecond},
 		{URL: "https://example.com/missing", StatusCode: 404, ResponseTime: 10 * time.Millisecond},
-		{URL: "https://example.com/slow", StatusCode: 200, ResponseTime: DefaultWarningThreshold + time.Millisecond},
+		{URL: "https://example.com/slow", StatusCode: 200, ResponseTime: DefaultResponseTimeWarningThreshold + time.Millisecond},
 	}}
 
-	warnings := result.Warnings(DefaultWarningThreshold)
+	warnings := result.Warnings(DefaultResponseTimeWarningThreshold)
 	wantURLs := []string{"https://example.com/missing", "https://example.com/slow"}
 	if len(warnings) != len(wantURLs) {
 		t.Fatalf("len(Warnings()) = %d, want %d", len(warnings), len(wantURLs))

@@ -17,7 +17,7 @@ func main() {
 	includeAssetsShort := flag.Bool("a", false, "shortcut for --assets")
 	warningsOnly := flag.Bool("warning", false, "show problem links only")
 	warningsOnlyShort := flag.Bool("w", false, "shortcut for --warning")
-	warningThreshold := flag.Duration("warning-threshold", crawler.DefaultWarningThreshold, "response time threshold for --warning")
+	warningThreshold := flag.Duration("warning-threshold", crawler.DefaultResponseTimeWarningThreshold, "response time threshold for --warning")
 	showProgress := flag.Bool("progress", true, "show live crawl progress on stderr")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: scout [-a|--assets] [-w|--warning] [--warning-threshold duration] [--progress=false] <url>")
