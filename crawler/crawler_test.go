@@ -220,6 +220,20 @@ func TestLinkResultHasWarningForSlowResponse(t *testing.T) {
 	}
 }
 
+func TestLinkResultHasWarningForOversizeResponse(t *testing.T) {
+	link := LinkResult{URL: "https://example.com/video.mp4", StatusCode: 200, ResponseSize: defaultSizeThresholdKB*10240 + 1}
+	if !link.HasWarning(DefaultResponseTimeWarningThreshold) {
+		t.Fatal("HasWarning() = false, want true for response over extension size threshold")
+	}
+}
+
+func TestLinkResultHasWarningIgnoresResponseAtSizeThreshold(t *testing.T) {
+	link := LinkResult{URL: "https://example.com/video.mp4", StatusCode: 200, ResponseSize: defaultSizeThresholdKB * 1024}
+	if link.HasWarning(DefaultResponseTimeWarningThreshold) {
+		t.Fatal("HasWarning() = true, want false for response at extension size threshold")
+	}
+}
+
 func TestLinkResultHasWarningIgnoresFastSuccess(t *testing.T) {
 	link := LinkResult{StatusCode: 204, ResponseTime: DefaultResponseTimeWarningThreshold}
 	if link.HasWarning(DefaultResponseTimeWarningThreshold) {
@@ -293,6 +307,9 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 		}
 		if link.ResponseTime <= 0 {
 			t.Fatalf("ResponseTime for %s = %s, want positive duration", link.URL, link.ResponseTime)
+		}
+		if link.ResponseSize <= 0 {
+			t.Fatalf("ResponseSize for %s = %d, want positive size", link.URL, link.ResponseSize)
 		}
 	}
 

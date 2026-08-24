@@ -18,46 +18,47 @@ const (
 	DefaultUserAgent = "Scout Crawler"
 	// DefaultResponseTimeWarningThreshold controls warning behavior based on request/response duration.
 	DefaultResponseTimeWarningThreshold = 500 * time.Millisecond
+	defaultSizeThresholdKB              = 1024
 )
 
 var ignoredHrefPrefixes = []string{
 	"/cdn-cgi",
 }
 
-var mediaExtensions = map[string]bool{
-	".jpg":  true,
-	".jpeg": true,
-	".png":  true,
-	".gif":  true,
-	".webp": true,
-	".avif": true,
-	".svg":  true,
-	".bmp":  true,
-	".ico":  true,
-	".tif":  true,
-	".tiff": true,
-	".mp3":  true,
-	".wav":  true,
-	".mp4":  true,
-	".webm": true,
-	".mov":  true,
+var mediaExtensions = map[string]int64{
+	".jpg":  defaultSizeThresholdKB,
+	".jpeg": defaultSizeThresholdKB,
+	".png":  defaultSizeThresholdKB,
+	".gif":  defaultSizeThresholdKB,
+	".webp": defaultSizeThresholdKB,
+	".avif": defaultSizeThresholdKB,
+	".svg":  defaultSizeThresholdKB,
+	".bmp":  defaultSizeThresholdKB,
+	".ico":  defaultSizeThresholdKB,
+	".tif":  defaultSizeThresholdKB,
+	".tiff": defaultSizeThresholdKB,
+	".mp3":  10240,
+	".wav":  10240,
+	".mp4":  10240,
+	".webm": 10240,
+	".mov":  10240,
 }
 
-var docExtensions = map[string]bool{
-	".pdf":  true,
-	".doc":  true,
-	".docx": true,
-	".xls":  true,
-	".xlsx": true,
-	".ppt":  true,
-	".pptx": true,
-	".csv":  true,
-	".txt":  true,
-	".rtf":  true,
-	".odt":  true,
-	".ods":  true,
-	".odp":  true,
-	".zip":  true,
+var docExtensions = map[string]int64{
+	".pdf":  25600,
+	".doc":  25600,
+	".docx": 25600,
+	".xls":  25600,
+	".xlsx": 25600,
+	".ppt":  25600,
+	".pptx": 25600,
+	".csv":  defaultSizeThresholdKB,
+	".txt":  defaultSizeThresholdKB,
+	".rtf":  defaultSizeThresholdKB,
+	".odt":  defaultSizeThresholdKB,
+	".ods":  defaultSizeThresholdKB,
+	".odp":  defaultSizeThresholdKB,
+	".zip":  25600,
 }
 
 var assetExtensions = mergeExtensionGroups(mediaExtensions, docExtensions)
@@ -86,6 +87,7 @@ type LinkResult struct {
 	StatusCode   int
 	ResponseType string
 	ResponseTime time.Duration
+	ResponseSize int64
 	Backlinks    []string
 	Err          error
 }
@@ -207,18 +209,18 @@ func (link LinkResult) HasWarning(threshold time.Duration) bool {
 		return true
 	}
 
-	return !isSuccessStatusCode(link.StatusCode) || link.ResponseTime > threshold
+	return !isSuccessStatusCode(link.StatusCode) || link.ResponseTime > threshold || link.hasOversizeResponse()
 }
 
 func isSuccessStatusCode(statusCode int) bool {
 	return statusCode >= 200 && statusCode <= 299
 }
 
-func mergeExtensionGroups(groups ...map[string]bool) map[string]bool {
-	merged := make(map[string]bool)
+func mergeExtensionGroups(groups ...map[string]int64) map[string]int64 {
+	merged := make(map[string]int64)
 	for _, group := range groups {
-		for extension := range group {
-			merged[extension] = true
+		for extension, thresholdKB := range group {
+			merged[extension] = thresholdKB
 		}
 	}
 
@@ -435,6 +437,7 @@ func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, allowed
 	result.StatusCode = response.StatusCode
 	result.ResponseType = response.Header.Get("Content-Type")
 	result.ResponseTime = time.Since(start)
+	result.ResponseSize = int64(len(body))
 	if err != nil {
 		result.Err = err
 		return result, nil
@@ -503,6 +506,7 @@ func mergeLinkMetadata(link *LinkResult, metadata LinkResult) {
 	link.StatusCode = metadata.StatusCode
 	link.ResponseType = metadata.ResponseType
 	link.ResponseTime = metadata.ResponseTime
+	link.ResponseSize = metadata.ResponseSize
 	link.Err = metadata.Err
 }
 
@@ -533,7 +537,27 @@ func hasAssetExtension(rawHref string) bool {
 		return false
 	}
 
-	return assetExtensions[strings.ToLower(path.Ext(parsedHref.Path))]
+	_, ok := assetExtensions[strings.ToLower(path.Ext(parsedHref.Path))]
+	return ok
+}
+
+func responseSizeWarningThreshold(rawURL string) (int64, bool) {
+	parsedURL, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return 0, false
+	}
+
+	thresholdKB, ok := assetExtensions[strings.ToLower(path.Ext(parsedURL.Path))]
+	return thresholdKB * 1024, ok
+}
+
+func (link LinkResult) hasOversizeResponse() bool {
+	threshold, ok := responseSizeWarningThreshold(link.URL)
+	if !ok {
+		return false
+	}
+
+	return link.ResponseSize > threshold
 }
 
 func (crawler Crawler) isAssetURL(rawURL string) bool {
