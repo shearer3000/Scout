@@ -21,7 +21,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: scout [-a|--assets] [-w|--warning] [--warning-threshold duration] <url>")
 		flag.PrintDefaults()
 	}
-	flag.Parse()
+	flag.CommandLine.Parse(expandCombinedShortFlags(os.Args[1:]))
 
 	if flag.NArg() != 1 {
 		flag.Usage()
@@ -48,6 +48,36 @@ func main() {
 
 		fmt.Println(formatLinkStatus(link.URL, link.StatusCode, link.ResponseType, link.ResponseTime))
 	}
+}
+
+func expandCombinedShortFlags(args []string) []string {
+	expanded := make([]string, 0, len(args))
+	for _, argument := range args {
+		if !isCombinedShortFlag(argument) {
+			expanded = append(expanded, argument)
+			continue
+		}
+
+		for _, shortFlag := range argument[1:] {
+			expanded = append(expanded, "-"+string(shortFlag))
+		}
+	}
+
+	return expanded
+}
+
+func isCombinedShortFlag(argument string) bool {
+	if len(argument) < 3 || argument[0] != '-' || argument[1] == '-' || argument == "-" {
+		return false
+	}
+
+	for _, shortFlag := range argument[1:] {
+		if shortFlag != 'a' && shortFlag != 'w' {
+			return false
+		}
+	}
+
+	return true
 }
 
 func formatLinkStatus(link string, statusCode int, responseType string, responseTime time.Duration) string {

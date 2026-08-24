@@ -1,6 +1,7 @@
 package main
 
 import (
+	"reflect"
 	"testing"
 	"time"
 )
@@ -26,5 +27,48 @@ func TestFormatResponseTimeRoundsToNearestMillisecond(t *testing.T) {
 	want := "2ms"
 	if got != want {
 		t.Fatalf("formatResponseTime() = %q, want %q", got, want)
+	}
+}
+
+func TestExpandCombinedShortFlags(t *testing.T) {
+	testCases := []struct {
+		name string
+		args []string
+		want []string
+	}{
+		{
+			name: "combined assets warning",
+			args: []string{"-aw", "https://example.com"},
+			want: []string{"-a", "-w", "https://example.com"},
+		},
+		{
+			name: "combined warning assets",
+			args: []string{"-wa", "https://example.com"},
+			want: []string{"-w", "-a", "https://example.com"},
+		},
+		{
+			name: "already separate",
+			args: []string{"-a", "-w", "https://example.com"},
+			want: []string{"-a", "-w", "https://example.com"},
+		},
+		{
+			name: "long flags unchanged",
+			args: []string{"--assets", "--warning", "https://example.com"},
+			want: []string{"--assets", "--warning", "https://example.com"},
+		},
+		{
+			name: "unknown short cluster unchanged",
+			args: []string{"-ax", "https://example.com"},
+			want: []string{"-ax", "https://example.com"},
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			got := expandCombinedShortFlags(testCase.args)
+			if !reflect.DeepEqual(got, testCase.want) {
+				t.Fatalf("expandCombinedShortFlags() = %v, want %v", got, testCase.want)
+			}
+		})
 	}
 }

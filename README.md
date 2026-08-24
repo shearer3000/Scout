@@ -41,6 +41,12 @@ Shortcut form:
 go run ./cmd -w https://example.com
 ```
 
+Flags can be combined, for example:
+
+```sh
+go run ./cmd -aw https://example.com
+```
+
 Warning mode prints links with non-2xx response codes, response times over `500ms`, or crawl errors. The response-time threshold can be changed:
 
 ```sh
