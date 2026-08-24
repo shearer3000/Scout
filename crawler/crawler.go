@@ -65,12 +65,19 @@ type Crawler struct {
 	Client        *http.Client
 	UserAgent     string
 	IncludeAssets bool
+	OnProgress    func(Progress)
 }
 
 type CrawlResult struct {
 	PageURL  string
 	Links    []LinkResult
 	Duration time.Duration
+}
+
+type Progress struct {
+	Checked int
+	Queued  int
+	Found   int
 }
 
 type LinkResult struct {
@@ -110,6 +117,7 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 			continue
 		}
 		visited[currentURL] = true
+		crawler.reportProgress(len(visited), len(queue), len(linksByURL))
 
 		pageResult, links := crawler.getPageResult(ctx, currentURL, pageURL.Host)
 		fetched[currentURL] = pageResult
@@ -142,6 +150,7 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 				queue = append(queue, link)
 			}
 		}
+		crawler.reportProgress(len(visited), len(queue), len(linksByURL))
 	}
 
 	result := CrawlResult{
@@ -155,6 +164,18 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 	result.Duration = time.Since(start)
 
 	return result, nil
+}
+
+func (crawler Crawler) reportProgress(checked int, queued int, found int) {
+	if crawler.OnProgress == nil {
+		return
+	}
+
+	crawler.OnProgress(Progress{
+		Checked: checked,
+		Queued:  queued,
+		Found:   found,
+	})
 }
 
 func (result CrawlResult) ByURL() map[string]LinkResult {

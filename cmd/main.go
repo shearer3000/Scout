@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"time"
@@ -17,8 +18,9 @@ func main() {
 	warningsOnly := flag.Bool("warning", false, "show problem links only")
 	warningsOnlyShort := flag.Bool("w", false, "shortcut for --warning")
 	warningThreshold := flag.Duration("warning-threshold", crawler.DefaultWarningThreshold, "response time threshold for --warning")
+	showProgress := flag.Bool("progress", true, "show live crawl progress on stderr")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: scout [-a|--assets] [-w|--warning] [--warning-threshold duration] <url>")
+		fmt.Fprintln(os.Stderr, "usage: scout [-a|--assets] [-w|--warning] [--warning-threshold duration] [--progress=false] <url>")
 		flag.PrintDefaults()
 	}
 	flag.CommandLine.Parse(expandCombinedShortFlags(os.Args[1:]))
@@ -28,7 +30,12 @@ func main() {
 		os.Exit(1)
 	}
 
-	result, err := crawler.Crawler{IncludeAssets: *includeAssets || *includeAssetsShort}.Crawl(context.Background(), flag.Arg(0))
+	progress := newProgressLine(os.Stderr, *showProgress)
+	result, err := crawler.Crawler{
+		IncludeAssets: *includeAssets || *includeAssetsShort,
+		OnProgress:    progress.Update,
+	}.Crawl(context.Background(), flag.Arg(0))
+	progress.Done()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error crawling page: %v\n", err)
 		os.Exit(1)
@@ -51,6 +58,40 @@ func main() {
 
 	fmt.Printf("overall\t%s\n", formatOverallTime(result.Duration))
 	fmt.Printf("link count\t%d\n", len(links))
+}
+
+type progressLine struct {
+	writer  io.Writer
+	enabled bool
+}
+
+func newProgressLine(writer io.Writer, enabled bool) progressLine {
+	return progressLine{writer: writer, enabled: enabled}
+}
+
+func (line progressLine) Update(progress crawler.Progress) {
+	if !line.enabled {
+		return
+	}
+
+	fmt.Fprintf(line.writer, "\r%s\033[K", formatProgressLine(progress))
+}
+
+func (line progressLine) Done() {
+	if !line.enabled {
+		return
+	}
+
+	fmt.Fprint(line.writer, "\r\033[K")
+}
+
+func formatProgressLine(progress crawler.Progress) string {
+	return fmt.Sprintf(
+		"crawling %d checked, %d queued, %d found",
+		progress.Checked,
+		progress.Queued,
+		progress.Found,
+	)
 }
 
 func expandCombinedShortFlags(args []string) []string {

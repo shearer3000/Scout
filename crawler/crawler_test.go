@@ -183,6 +183,46 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 	}
 }
 
+func TestCrawlReportsProgress(t *testing.T) {
+	server := newSampleServer(t, "structured", "")
+	defer server.Close()
+
+	var progressEvents []Progress
+	_, err := Crawler{
+		OnProgress: func(progress Progress) {
+			progressEvents = append(progressEvents, progress)
+		},
+	}.Crawl(context.Background(), server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(progressEvents) == 0 {
+		t.Fatal("no progress events reported")
+	}
+
+	foundQueuedLinks := false
+	for _, progress := range progressEvents {
+		if progress.Found == 2 && progress.Queued == 2 {
+			foundQueuedLinks = true
+		}
+	}
+	if !foundQueuedLinks {
+		t.Fatalf("progress events = %#v, want event with discovered queued links", progressEvents)
+	}
+
+	last := progressEvents[len(progressEvents)-1]
+	if last.Checked != 3 {
+		t.Fatalf("last Checked = %d, want 3", last.Checked)
+	}
+	if last.Queued != 0 {
+		t.Fatalf("last Queued = %d, want 0", last.Queued)
+	}
+	if last.Found != 2 {
+		t.Fatalf("last Found = %d, want 2", last.Found)
+	}
+}
+
 func TestCrawlTraversesDescendantLinksAndRecordsUniqueBacklinks(t *testing.T) {
 	server := newSampleServer(t, "traversal", "")
 	defer server.Close()
