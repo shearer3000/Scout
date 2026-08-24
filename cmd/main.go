@@ -89,7 +89,8 @@ func (line *progressLine) Done() {
 }
 
 func formatProgressLine(progress crawler.Progress) string {
-	return fmt.Sprintf("checked %d progress %d%%", progress.Checked, progressPercent(progress))
+	total := progress.Checked + progress.Queued
+	return fmt.Sprintf("[%d%%] checked %d/%d", progressPercent(progress), progress.Checked, total)
 }
 
 func progressPercent(progress crawler.Progress) int {

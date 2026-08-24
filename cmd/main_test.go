@@ -47,7 +47,7 @@ func TestFormatProgressLine(t *testing.T) {
 		Queued:  2,
 		Found:   5,
 	})
-	want := "checked 3 progress 60%"
+	want := "[60%] checked 3/5"
 	if got != want {
 		t.Fatalf("formatProgressLine() = %q, want %q", got, want)
 	}
@@ -93,7 +93,7 @@ func TestProgressLineWritesStatusAndClearsLine(t *testing.T) {
 	progress.Update(crawler.Progress{Checked: 1, Queued: 0, Found: 0})
 	progress.Done()
 
-	want := "\rchecked 1 progress 100%\033[K\r\033[K"
+	want := "\r[100%] checked 1/1\033[K\r\033[K"
 	if output.String() != want {
 		t.Fatalf("progress output = %q, want %q", output.String(), want)
 	}
