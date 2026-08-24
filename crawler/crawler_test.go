@@ -57,7 +57,7 @@ func TestExtractLinks(t *testing.T) {
 	}
 }
 
-func TestExtractLinksIncludesAssetsWhenEnabled(t *testing.T) {
+func TestExtractLinksIncludesMediaWhenEnabled(t *testing.T) {
 	baseURL, err := url.Parse("https://example.com/docs/index.html")
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +84,7 @@ func TestExtractLinksIncludesAssetsWhenEnabled(t *testing.T) {
 	}
 }
 
-func TestExtractLinksIncludesSourceElementURLsWhenAssetsEnabled(t *testing.T) {
+func TestExtractLinksIncludesSourceElementURLsWhenMediaEnabled(t *testing.T) {
 	baseURL, err := url.Parse("https://example.com/gallery/index.html")
 	if err != nil {
 		t.Fatal(err)
@@ -124,7 +124,7 @@ func TestExtractLinksIncludesSourceElementURLsWhenAssetsEnabled(t *testing.T) {
 	}
 }
 
-func TestExtractLinksSkipsSourceElementURLsWhenAssetsDisabled(t *testing.T) {
+func TestExtractLinksSkipsSourceElementURLsWhenMediaDisabled(t *testing.T) {
 	baseURL, err := url.Parse("https://example.com/gallery/index.html")
 	if err != nil {
 		t.Fatal(err)
@@ -151,7 +151,7 @@ func TestExtractLinksSkipsSourceElementURLsWhenAssetsDisabled(t *testing.T) {
 	}
 
 	if len(links) != 0 {
-		t.Fatalf("links = %#v, want no links when assets are disabled", links)
+		t.Fatalf("links = %#v, want no links when media is disabled", links)
 	}
 }
 
@@ -321,7 +321,7 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 		t.Fatalf("ignored /cdn-cgi link was included in crawl results")
 	}
 	if _, ok := byURL[server.URL+"/brochure.pdf"]; ok {
-		t.Fatalf("asset link was included in crawl results while IncludeAssets is disabled")
+		t.Fatalf("asset link was included in crawl results while IncludeMedia is disabled")
 	}
 }
 
@@ -508,7 +508,7 @@ func TestCrawlerCanUseCustomUserAgent(t *testing.T) {
 	}
 }
 
-func TestCrawlIncludesAssetsWithoutDeepCrawlingAssets(t *testing.T) {
+func TestCrawlIncludesMediaWithoutDeepCrawlingMedia(t *testing.T) {
 	assetRequests := 0
 	childRequests := 0
 
@@ -532,7 +532,7 @@ func TestCrawlIncludesAssetsWithoutDeepCrawlingAssets(t *testing.T) {
 	}))
 	defer server.Close()
 
-	result, err := Crawler{IncludeAssets: true}.Crawl(context.Background(), server.URL)
+	result, err := Crawler{IncludeMedia: true}.Crawl(context.Background(), server.URL)
 	if err != nil {
 		t.Fatal(err)
 	}

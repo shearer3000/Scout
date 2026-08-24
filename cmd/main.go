@@ -2,27 +2,24 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"strconv"
-	"strings"
 	"time"
 
 	"scout/crawler"
 )
 
+const warningsOnlyResponseTimeThreshold = 2 * time.Second
+
 func main() {
-	var includeAssets bool
-	flag.BoolVar(&includeAssets, "assets", false, "include common asset URLs (pdf/images) in results")
-	flag.BoolVar(&includeAssets, "a", false, "shortcut for --assets")
-	outputFilter := flag.String("filter", "all", "output filter: all|warnings")
-	responseTimeThreshold := flag.Duration("response-time-threshold", crawler.DefaultResponseTimeWarningThreshold, "response time threshold for warning filtering")
+	includeMedia := flag.Bool("include-media", false, "include common media and document URLs (pdf/images/video/audio) in results")
+	warningsOnly := flag.Bool("warnings-only", false, "show warning links only")
 	showProgress := flag.Bool("progress", true, "show live crawl progress on stderr")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: scout [-a|--assets] [--filter all|warnings] [--response-time-threshold duration] [--progress=false] <url>")
+		fmt.Fprintln(os.Stderr, "usage: scout [--include-media] [--warnings-only] [--progress=false] <url>")
 		flag.PrintDefaults()
 	}
 	flag.CommandLine.Parse(os.Args[1:])
@@ -32,17 +29,10 @@ func main() {
 		os.Exit(1)
 	}
 
-	filterMode, err := normalizeOutputFilter(*outputFilter)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		flag.Usage()
-		os.Exit(1)
-	}
-
 	progress := newProgressLine(os.Stderr, *showProgress)
 	result, err := crawler.Crawler{
-		IncludeAssets: includeAssets,
-		OnProgress:    progress.Update,
+		IncludeMedia: *includeMedia,
+		OnProgress:   progress.Update,
 	}.Crawl(context.Background(), flag.Arg(0))
 	progress.Done()
 	if err != nil {
@@ -51,8 +41,8 @@ func main() {
 	}
 
 	links := result.Links
-	if filterMode == "warnings" {
-		links = result.Warnings(*responseTimeThreshold)
+	if *warningsOnly {
+		links = result.Warnings(warningsOnlyResponseTimeThreshold)
 	}
 
 	for _, link := range links {
@@ -65,15 +55,6 @@ func main() {
 	}
 
 	fmt.Printf("[%s] urls %d\n", formatOverallTime(result.Duration), len(links))
-}
-
-func normalizeOutputFilter(raw string) (string, error) {
-	filterMode := strings.ToLower(strings.TrimSpace(raw))
-	if filterMode == "all" || filterMode == "warnings" {
-		return filterMode, nil
-	}
-
-	return "", errors.New("invalid --filter value: use all or warnings")
 }
 
 type progressLine struct {

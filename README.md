@@ -17,52 +17,16 @@ Simple Go app for plain HTTP GET crawling of same-domain anchor URLs found in a 
 go run ./cmd https://example.com
 ```
 
-To include common asset URLs (like PDFs and images) in crawl results:
+To include common media/document URLs (like PDFs and images) in crawl:
 
 ```sh
-go run ./cmd --assets https://example.com
+go run ./cmd --include-media https://example.com
 ```
 
-Shortcut form:
+To show warnings only in the report:
 
 ```sh
-go run ./cmd -a https://example.com
-```
-
-To show only warning links, use output filtering:
-
-```sh
-go run ./cmd --filter warnings https://example.com
-```
-
-Warning filtering prints links with non-2xx response codes, response times over `500ms`, crawl errors, or asset responses over size thresholds. The response-time threshold can be changed:
-
-```sh
-go run ./cmd --filter warnings --response-time-threshold 750ms https://example.com
-```
-
-Each discovered same-domain link is printed once on its own line with the URL, status code, response type, and response time in rounded milliseconds separated by tabs. After the link rows, Scout prints a single summary line in the format `[0.0s] urls N`. Relative links are resolved against the page URL, and anchors marked with `rel="nofollow"` are skipped.
-
-By default, common asset links (for example `.pdf`, `.jpg`, `.png`) are excluded. Use `--assets` to include them in output; even when included, Scout does not recursively crawl links found from those asset URLs.
-
-The crawler logic is also available as a Go package:
-
-```go
-result, err := crawler.Crawl(ctx, "https://example.com")
-if err != nil {
-     // handle error
-}
-
-for _, link := range result.Links {
-     // link.URL, link.StatusCode, link.ResponseType, link.ResponseTime, link.Backlinks, link.Err
-}
-
-// result.Duration contains the overall crawl duration.
-
-warnings := result.Warnings(crawler.DefaultResponseTimeWarningThreshold)
-for _, link := range warnings {
-     // links with non-2xx status codes, slow responses, or crawl errors
-}
+go run ./cmd --warnings-only https://example.com
 ```
 
 Scout identifies its requests with this HTTP header:

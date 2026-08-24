@@ -64,10 +64,10 @@ var docExtensions = map[string]int64{
 var assetExtensions = mergeExtensionGroups(mediaExtensions, docExtensions)
 
 type Crawler struct {
-	Client        *http.Client
-	UserAgent     string
-	IncludeAssets bool
-	OnProgress    func(Progress)
+	Client       *http.Client
+	UserAgent    string
+	IncludeMedia bool
+	OnProgress   func(Progress)
 }
 
 type CrawlResult struct {
@@ -227,7 +227,7 @@ func mergeExtensionGroups(groups ...map[string]int64) map[string]int64 {
 	return merged
 }
 
-func extractLinks(reader io.Reader, baseURL *url.URL, includeAssets bool) ([]string, error) {
+func extractLinks(reader io.Reader, baseURL *url.URL, includeMedia bool) ([]string, error) {
 	document, err := html.Parse(reader)
 	if err != nil {
 		return nil, err
@@ -253,7 +253,7 @@ func extractLinks(reader io.Reader, baseURL *url.URL, includeAssets bool) ([]str
 				return
 			}
 
-			if shouldExcludeHref(href, includeAssets) {
+			if shouldExcludeHref(href, includeMedia) {
 				return
 			}
 
@@ -277,7 +277,7 @@ func extractLinks(reader io.Reader, baseURL *url.URL, includeAssets bool) ([]str
 	}
 	walk(document)
 
-	if includeAssets {
+	if includeMedia {
 		for _, sourceLink := range extractSourceLinks(document, baseURL) {
 			if seen[sourceLink] {
 				continue
@@ -414,12 +414,12 @@ func hasIgnoredPrefix(rawHref string) bool {
 	return false
 }
 
-func shouldExcludeHref(rawHref string, includeAssets bool) bool {
+func shouldExcludeHref(rawHref string, includeMedia bool) bool {
 	if hasHashPrefixedQuery(rawHref) || hasMailtoFragment(rawHref) || hasIgnoredPrefix(rawHref) {
 		return true
 	}
 
-	return !includeAssets && hasAssetExtension(rawHref)
+	return !includeMedia && hasAssetExtension(rawHref)
 }
 
 func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, allowedHost string) (LinkResult, []string) {
@@ -457,7 +457,7 @@ func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, allowed
 		return result, nil
 	}
 
-	links, err := extractLinks(bytes.NewReader(body), pageURL, crawler.IncludeAssets)
+	links, err := extractLinks(bytes.NewReader(body), pageURL, crawler.IncludeMedia)
 	if err != nil {
 		result.Err = err
 		return result, nil
@@ -561,7 +561,7 @@ func (link LinkResult) hasOversizeResponse() bool {
 }
 
 func (crawler Crawler) isAssetURL(rawURL string) bool {
-	if !crawler.IncludeAssets {
+	if !crawler.IncludeMedia {
 		return false
 	}
 
