@@ -56,8 +56,7 @@ func main() {
 		fmt.Println(formatLinkStatus(link.URL, link.StatusCode, link.ResponseType, link.ResponseTime))
 	}
 
-	fmt.Printf("overall\t%s\n", formatOverallTime(result.Duration))
-	fmt.Printf("link count\t%d\n", len(links))
+	fmt.Printf("[%s] urls %d\n", formatOverallTime(result.Duration), len(links))
 }
 
 type progressLine struct {

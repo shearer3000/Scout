@@ -53,7 +53,7 @@ Warning mode prints links with non-2xx response codes, response times over `500m
 go run ./cmd --warning --warning-threshold 750ms https://example.com
 ```
 
-Each discovered same-domain link is printed once on its own line with the URL, status code, response type, and response time in rounded milliseconds separated by tabs. After the link rows, Scout prints the overall crawl time in seconds to one decimal place. Relative links are resolved against the page URL, and anchors marked with `rel="nofollow"` are skipped.
+Each discovered same-domain link is printed once on its own line with the URL, status code, response type, and response time in rounded milliseconds separated by tabs. After the link rows, Scout prints a single summary line in the format `[0.0s] urls N`. Relative links are resolved against the page URL, and anchors marked with `rel="nofollow"` are skipped.
 
 By default, common asset links (for example `.pdf`, `.jpg`, `.png`) are excluded. Use `--assets` to include them in output; even when included, Scout does not recursively crawl links found from those asset URLs.
 
