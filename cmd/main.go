@@ -50,6 +50,7 @@ func main() {
 	}
 
 	fmt.Printf("overall\t%s\n", formatOverallTime(result.Duration))
+	fmt.Printf("link count\t%d\n", len(links))
 }
 
 func expandCombinedShortFlags(args []string) []string {
