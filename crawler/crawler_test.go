@@ -208,42 +208,42 @@ func TestExtractSourceElementURLs(t *testing.T) {
 
 func TestLinkResultHasWarningForNonSuccessStatusCode(t *testing.T) {
 	link := LinkResult{StatusCode: 404, ResponseTime: 10 * time.Millisecond}
-	if !link.HasWarning(DefaultResponseTimeWarningThreshold) {
+	if !link.HasWarning(defaultTimeThreshold) {
 		t.Fatal("HasWarning() = false, want true for non-success status code")
 	}
 }
 
 func TestLinkResultHasWarningForSlowResponse(t *testing.T) {
-	link := LinkResult{StatusCode: 200, ResponseTime: DefaultResponseTimeWarningThreshold + time.Millisecond}
-	if !link.HasWarning(DefaultResponseTimeWarningThreshold) {
+	link := LinkResult{StatusCode: 200, ResponseTime: defaultTimeThreshold + time.Millisecond}
+	if !link.HasWarning(defaultTimeThreshold) {
 		t.Fatal("HasWarning() = false, want true for slow response")
 	}
 }
 
 func TestLinkResultHasWarningForOversizeResponse(t *testing.T) {
 	link := LinkResult{URL: "https://example.com/video.mp4", StatusCode: 200, ResponseSize: defaultSizeThresholdKB*10240 + 1}
-	if !link.HasWarning(DefaultResponseTimeWarningThreshold) {
+	if !link.HasWarning(defaultTimeThreshold) {
 		t.Fatal("HasWarning() = false, want true for response over extension size threshold")
 	}
 }
 
 func TestLinkResultHasWarningIgnoresResponseAtSizeThreshold(t *testing.T) {
 	link := LinkResult{URL: "https://example.com/video.mp4", StatusCode: 200, ResponseSize: defaultSizeThresholdKB * 1024}
-	if link.HasWarning(DefaultResponseTimeWarningThreshold) {
+	if link.HasWarning(defaultTimeThreshold) {
 		t.Fatal("HasWarning() = true, want false for response at extension size threshold")
 	}
 }
 
 func TestLinkResultHasWarningIgnoresFastSuccess(t *testing.T) {
-	link := LinkResult{StatusCode: 204, ResponseTime: DefaultResponseTimeWarningThreshold}
-	if link.HasWarning(DefaultResponseTimeWarningThreshold) {
+	link := LinkResult{StatusCode: 204, ResponseTime: defaultTimeThreshold}
+	if link.HasWarning(defaultTimeThreshold) {
 		t.Fatal("HasWarning() = true, want false for success at threshold")
 	}
 }
 
 func TestLinkResultHasWarningForError(t *testing.T) {
 	link := LinkResult{Err: errors.New("boom")}
-	if !link.HasWarning(DefaultResponseTimeWarningThreshold) {
+	if !link.HasWarning(defaultTimeThreshold) {
 		t.Fatal("HasWarning() = false, want true for link error")
 	}
 }
@@ -252,10 +252,10 @@ func TestCrawlResultWarnings(t *testing.T) {
 	result := CrawlResult{Links: []LinkResult{
 		{URL: "https://example.com/ok", StatusCode: 200, ResponseTime: 10 * time.Millisecond},
 		{URL: "https://example.com/missing", StatusCode: 404, ResponseTime: 10 * time.Millisecond},
-		{URL: "https://example.com/slow", StatusCode: 200, ResponseTime: DefaultResponseTimeWarningThreshold + time.Millisecond},
+		{URL: "https://example.com/slow", StatusCode: 200, ResponseTime: defaultTimeThreshold + time.Millisecond},
 	}}
 
-	warnings := result.Warnings(DefaultResponseTimeWarningThreshold)
+	warnings := result.Warnings(defaultTimeThreshold)
 	wantURLs := []string{"https://example.com/missing", "https://example.com/slow"}
 	if len(warnings) != len(wantURLs) {
 		t.Fatalf("len(Warnings()) = %d, want %d", len(warnings), len(wantURLs))

@@ -29,6 +29,12 @@ To show warnings only in the report:
 go run ./cmd --warnings-only https://example.com
 ```
 
+To include media/document URLs and show warnings only:
+
+```sh
+go run ./cmd --include-media --warnings-only https://example.com
+```
+
 Scout identifies its requests with this HTTP header:
 
 ```http

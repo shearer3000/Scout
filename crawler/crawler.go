@@ -16,9 +16,9 @@ import (
 
 const (
 	DefaultUserAgent = "Scout Crawler"
-	// DefaultResponseTimeWarningThreshold controls warning behavior based on request/response duration.
-	DefaultResponseTimeWarningThreshold = 500 * time.Millisecond
-	defaultSizeThresholdKB              = 1024
+	// defaultTimeThreshold controls warning behavior based on request/response duration.
+	defaultTimeThreshold   = 500 * time.Millisecond
+	defaultSizeThresholdKB = 1024
 )
 
 var ignoredHrefPrefixes = []string{
