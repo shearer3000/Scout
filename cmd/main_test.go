@@ -47,9 +47,42 @@ func TestFormatProgressLine(t *testing.T) {
 		Queued:  2,
 		Found:   5,
 	})
-	want := "crawling 3 checked, 2 queued"
+	want := "checked 3 progress 60%"
 	if got != want {
 		t.Fatalf("formatProgressLine() = %q, want %q", got, want)
+	}
+}
+
+func TestProgressPercent(t *testing.T) {
+	testCases := []struct {
+		name     string
+		progress crawler.Progress
+		want     int
+	}{
+		{
+			name:     "no known work",
+			progress: crawler.Progress{},
+			want:     0,
+		},
+		{
+			name:     "some complete",
+			progress: crawler.Progress{Checked: 1, Queued: 2},
+			want:     33,
+		},
+		{
+			name:     "complete",
+			progress: crawler.Progress{Checked: 3, Queued: 0},
+			want:     100,
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			got := progressPercent(testCase.progress)
+			if got != testCase.want {
+				t.Fatalf("progressPercent() = %d, want %d", got, testCase.want)
+			}
+		})
 	}
 }
 
@@ -60,7 +93,7 @@ func TestProgressLineWritesStatusAndClearsLine(t *testing.T) {
 	progress.Update(crawler.Progress{Checked: 1, Queued: 0, Found: 0})
 	progress.Done()
 
-	want := "\rcrawling 1 checked, 0 queued\033[K\r\033[K"
+	want := "\rchecked 1 progress 100%\033[K\r\033[K"
 	if output.String() != want {
 		t.Fatalf("progress output = %q, want %q", output.String(), want)
 	}

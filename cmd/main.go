@@ -65,11 +65,14 @@ type progressLine struct {
 	enabled bool
 }
 
-func newProgressLine(writer io.Writer, enabled bool) progressLine {
-	return progressLine{writer: writer, enabled: enabled}
+func newProgressLine(writer io.Writer, enabled bool) *progressLine {
+	return &progressLine{
+		writer:  writer,
+		enabled: enabled,
+	}
 }
 
-func (line progressLine) Update(progress crawler.Progress) {
+func (line *progressLine) Update(progress crawler.Progress) {
 	if !line.enabled {
 		return
 	}
@@ -77,7 +80,7 @@ func (line progressLine) Update(progress crawler.Progress) {
 	fmt.Fprintf(line.writer, "\r%s\033[K", formatProgressLine(progress))
 }
 
-func (line progressLine) Done() {
+func (line *progressLine) Done() {
 	if !line.enabled {
 		return
 	}
@@ -86,11 +89,16 @@ func (line progressLine) Done() {
 }
 
 func formatProgressLine(progress crawler.Progress) string {
-	return fmt.Sprintf(
-		"crawling %d checked, %d queued",
-		progress.Checked,
-		progress.Queued,
-	)
+	return fmt.Sprintf("checked %d progress %d%%", progress.Checked, progressPercent(progress))
+}
+
+func progressPercent(progress crawler.Progress) int {
+	total := progress.Checked + progress.Queued
+	if total == 0 {
+		return 0
+	}
+
+	return progress.Checked * 100 / total
 }
 
 func expandCombinedShortFlags(args []string) []string {

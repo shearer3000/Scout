@@ -119,14 +119,13 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 			continue
 		}
 		visited[currentURL] = true
-		crawler.reportProgress(len(fetched), len(queue), len(linksByURL))
+		crawler.reportProgress(len(fetched), len(queue)+1, len(linksByURL))
 
 		pageResult, links := crawler.getPageResult(ctx, currentURL, pageURL.Host)
 		fetched[currentURL] = pageResult
 		if currentLink, ok := linksByURL[currentURL]; ok {
 			mergeLinkMetadata(currentLink, pageResult)
 		}
-		crawler.reportProgress(len(fetched), len(queue), len(linksByURL))
 
 		if pageResult.Err != nil {
 			if currentURL == seedURL {
