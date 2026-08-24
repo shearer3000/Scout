@@ -9,9 +9,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/net/html"
 )
 
 func TestExtractLinks(t *testing.T) {
@@ -78,6 +81,128 @@ func TestExtractLinksIncludesAssetsWhenEnabled(t *testing.T) {
 	}
 	if !reflect.DeepEqual(links, want) {
 		t.Fatalf("links = %#v, want %#v", links, want)
+	}
+}
+
+func TestExtractLinksIncludesSourceElementURLsWhenAssetsEnabled(t *testing.T) {
+	baseURL, err := url.Parse("https://example.com/gallery/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	links, err := extractLinks(strings.NewReader(`
+		<!doctype html>
+		<html lang="en">
+			<head>
+				<meta charset="utf-8">
+				<title>Media assets</title>
+			</head>
+			<body>
+				<picture>
+					<source type="image/webp" srcset="omarchy.png?format=webp&quality=85&width=200 200w,omarchy.png?format=webp&quality=85&width=400 400w,omarchy.png?format=webp&quality=85&width=600 600w,omarchy.png?format=webp&quality=85&width=800 800w" sizes="100cqw"/>
+					<source srcset="omarchy.png?width=200 200w,omarchy.png?width=400 400w,omarchy.png?width=600 600w,omarchy.png?width=800 800w" sizes="100cqw"/>
+					<img src="omarchy.png" alt="" class="o-fit__image" loading="lazy"/>
+				</picture>
+			</body>
+		</html>
+	`), baseURL, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	widths := []int{200, 400, 600, 800}
+	var want []string
+	for _, width := range widths {
+		want = append(want, "https://example.com/gallery/omarchy.png?format=webp&quality=85&width="+strconv.Itoa(width))
+	}
+	for _, width := range widths {
+		want = append(want, "https://example.com/gallery/omarchy.png?width="+strconv.Itoa(width))
+	}
+
+	if !reflect.DeepEqual(links, want) {
+		t.Fatalf("links = %#v, want %#v", links, want)
+	}
+}
+
+func TestExtractLinksSkipsSourceElementURLsWhenAssetsDisabled(t *testing.T) {
+	baseURL, err := url.Parse("https://example.com/gallery/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	links, err := extractLinks(strings.NewReader(`
+		<!doctype html>
+		<html lang="en">
+			<head>
+				<meta charset="utf-8">
+				<title>Media assets</title>
+			</head>
+			<body>
+				<picture>
+					<source type="image/webp" srcset="omarchy.png?format=webp&quality=85&width=200 200w,omarchy.png?format=webp&quality=85&width=400 400w" sizes="100cqw"/>
+					<source srcset="omarchy.png?width=200 200w,omarchy.png?width=400 400w" sizes="100cqw"/>
+					<img src="omarchy.png" alt="" class="o-fit__image" loading="lazy"/>
+				</picture>
+			</body>
+		</html>
+	`), baseURL, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(links) != 0 {
+		t.Fatalf("links = %#v, want no links when assets are disabled", links)
+	}
+}
+
+func TestExtractSourceElementURLs(t *testing.T) {
+	document, err := html.Parse(strings.NewReader(`
+		<!doctype html>
+		<html lang="en">
+			<head>
+				<meta charset="utf-8">
+				<title>Media assets</title>
+			</head>
+			<body>
+				<picture>
+					<source type="image/webp" srcset="omarchy.png?format=webp&quality=85&width=200 200w,omarchy.png?format=webp&quality=85&width=400 400w,omarchy.png?format=webp&quality=85&width=600 600w" sizes="100cqw"/>
+				</picture>
+			</body>
+		</html>
+	`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var sourceNode *html.Node
+	var findSource func(*html.Node)
+	findSource = func(node *html.Node) {
+		if sourceNode != nil {
+			return
+		}
+
+		if node.Type == html.ElementNode && node.Data == "source" {
+			sourceNode = node
+			return
+		}
+
+		for child := node.FirstChild; child != nil; child = child.NextSibling {
+			findSource(child)
+		}
+	}
+	findSource(document)
+	if sourceNode == nil {
+		t.Fatal("source element was not found in test document")
+	}
+
+	got := extractSourceElementURLs(sourceNode)
+	want := []string{
+		"omarchy.png?format=webp&quality=85&width=200",
+		"omarchy.png?format=webp&quality=85&width=400",
+		"omarchy.png?format=webp&quality=85&width=600",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("extractSourceElementURLs() = %#v, want %#v", got, want)
 	}
 }
 

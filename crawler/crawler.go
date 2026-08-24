@@ -274,7 +274,78 @@ func extractLinks(reader io.Reader, baseURL *url.URL, includeAssets bool) ([]str
 	}
 	walk(document)
 
+	if includeAssets {
+		for _, sourceLink := range extractSourceLinks(document, baseURL) {
+			if seen[sourceLink] {
+				continue
+			}
+
+			seen[sourceLink] = true
+			links = append(links, sourceLink)
+		}
+	}
+
 	return links, nil
+}
+
+func extractSourceLinks(document *html.Node, baseURL *url.URL) []string {
+	var links []string
+	var walk func(*html.Node)
+	walk = func(node *html.Node) {
+		if node.Type == html.ElementNode && node.Data == "source" {
+			for _, rawSourceURL := range extractSourceElementURLs(node) {
+				sourceURL, err := url.Parse(rawSourceURL)
+				if err != nil {
+					continue
+				}
+
+				resolvedURL := baseURL.ResolveReference(sourceURL)
+				links = append(links, resolvedURL.String())
+			}
+		}
+
+		for child := node.FirstChild; child != nil; child = child.NextSibling {
+			walk(child)
+		}
+	}
+	walk(document)
+
+	return links
+}
+
+func extractSourceElementURLs(sourceNode *html.Node) []string {
+	var urls []string
+	for _, attribute := range sourceNode.Attr {
+		switch attribute.Key {
+		case "src":
+			trimmedSource := strings.TrimSpace(attribute.Val)
+			if trimmedSource != "" {
+				urls = append(urls, trimmedSource)
+			}
+		case "srcset":
+			urls = append(urls, extractSrcsetURLs(attribute.Val)...)
+		}
+	}
+
+	return urls
+}
+
+func extractSrcsetURLs(srcset string) []string {
+	if strings.TrimSpace(srcset) == "" {
+		return nil
+	}
+
+	var urls []string
+	for _, candidate := range strings.Split(srcset, ",") {
+		parts := strings.Fields(strings.TrimSpace(candidate))
+		if len(parts) == 0 {
+			continue
+		}
+
+		urls = append(urls, parts[0])
+	}
+
+	return urls
 }
 
 func hasNoFollow(rel string) bool {
