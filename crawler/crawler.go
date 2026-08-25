@@ -20,6 +20,7 @@ const (
 	// defaultTimeThreshold controls warning behavior based on request/response duration.
 	defaultTimeThreshold    = 500 * time.Millisecond
 	defaultSizeThresholdKB  = 1024
+	imageSizeThresholdKB    = 5120
 	videoSizeThresholdKB    = 10240
 	documentSizeThresholdKB = 25600
 )
@@ -28,18 +29,21 @@ var ignoredHrefPrefixes = []string{
 	"/cdn-cgi",
 }
 
-var mediaExtensions = map[string]int64{
-	".jpg":  defaultSizeThresholdKB,
-	".jpeg": defaultSizeThresholdKB,
-	".png":  defaultSizeThresholdKB,
-	".gif":  defaultSizeThresholdKB,
-	".webp": defaultSizeThresholdKB,
-	".avif": defaultSizeThresholdKB,
-	".svg":  defaultSizeThresholdKB,
-	".bmp":  defaultSizeThresholdKB,
+var imageExtensions = map[string]int64{
+	".jpg":  imageSizeThresholdKB,
+	".jpeg": imageSizeThresholdKB,
+	".png":  imageSizeThresholdKB,
+	".gif":  imageSizeThresholdKB,
+	".webp": imageSizeThresholdKB,
+	".avif": imageSizeThresholdKB,
+	".svg":  imageSizeThresholdKB,
+	".bmp":  imageSizeThresholdKB,
 	".ico":  defaultSizeThresholdKB,
-	".tif":  defaultSizeThresholdKB,
-	".tiff": defaultSizeThresholdKB,
+	".tif":  imageSizeThresholdKB,
+	".tiff": imageSizeThresholdKB,
+}
+
+var audioVideoExtensions = map[string]int64{
 	".mp3":  videoSizeThresholdKB,
 	".wav":  videoSizeThresholdKB,
 	".mp4":  videoSizeThresholdKB,
@@ -64,9 +68,9 @@ var docExtensions = map[string]int64{
 	".zip":  documentSizeThresholdKB,
 }
 
-var assetExtensions = mergeExtensionGroups(mediaExtensions, docExtensions)
+var assetExtensions = mergeExtensionGroups(imageExtensions, audioVideoExtensions, docExtensions)
 
-var sourceSetWidthSizeThresholdKB = map[int]int64{
+var imageBreakpointSizeThresholdKB = map[int]int64{
 	200:  100,
 	400:  150,
 	600:  250,
@@ -598,15 +602,34 @@ func hasAssetExtension(rawHref string) bool {
 	return ok
 }
 
-func responseSizeWarningThreshold(link LinkResult) (int64, bool) {
-	if link.SourceSetWidth != 0 {
-		thresholdKB, ok := sourceSetWidthSizeThresholdKB[link.SourceSetWidth]
-		return thresholdKB * 1024, ok
+func hasImageExtension(parsedURL *url.URL) bool {
+	_, ok := imageExtensions[strings.ToLower(path.Ext(parsedURL.Path))]
+	return ok
+}
+
+func imageBreakpointWidth(parsedURL *url.URL, sourceSetWidth int) int {
+	if sourceSetWidth != 0 {
+		return sourceSetWidth
 	}
 
+	width, err := strconv.Atoi(parsedURL.Query().Get("width"))
+	if err != nil {
+		return 0
+	}
+
+	return width
+}
+
+func responseSizeWarningThreshold(link LinkResult) (int64, bool) {
 	parsedURL, err := url.Parse(strings.TrimSpace(link.URL))
 	if err != nil {
 		return 0, false
+	}
+	if hasImageExtension(parsedURL) {
+		thresholdKB, ok := imageBreakpointSizeThresholdKB[imageBreakpointWidth(parsedURL, link.SourceSetWidth)]
+		if ok {
+			return thresholdKB * 1024, true
+		}
 	}
 
 	thresholdKB, ok := assetExtensions[strings.ToLower(path.Ext(parsedURL.Path))]

@@ -230,7 +230,7 @@ func TestLinkResultHasWarningForOversizeResponse(t *testing.T) {
 func TestLinkResultHasWarningForOversizeSourceSetWidthResponse(t *testing.T) {
 	link := LinkResult{URL: "https://example.com/image.png?width=200", SourceSetWidth: 200, StatusCode: 200, ResponseSize: 100*1024 + 1}
 	if !link.HasWarning(defaultTimeThreshold) {
-		t.Fatal("HasWarning() = false, want true for response over source set width size threshold")
+		t.Fatal("HasWarning() = false, want true for response over image breakpoint size threshold")
 	}
 }
 
@@ -241,10 +241,17 @@ func TestLinkResultHasWarningIgnoresSourceSetWidthResponseAtSizeThreshold(t *tes
 	}
 }
 
-func TestLinkResultHasWarningIgnoresWidthQueryWithoutSourceSetMetadata(t *testing.T) {
+func TestLinkResultHasWarningForOversizeImageBreakpointWidthResponse(t *testing.T) {
 	link := LinkResult{URL: "https://example.com/image.png?width=200", StatusCode: 200, ResponseSize: 100*1024 + 1}
+	if !link.HasWarning(defaultTimeThreshold) {
+		t.Fatal("HasWarning() = false, want true for image response over breakpoint width size threshold")
+	}
+}
+
+func TestLinkResultHasWarningIgnoresNonImageBreakpointWidthResponse(t *testing.T) {
+	link := LinkResult{URL: "https://example.com/video.mp4?width=200", StatusCode: 200, ResponseSize: 100*1024 + 1}
 	if link.HasWarning(defaultTimeThreshold) {
-		t.Fatal("HasWarning() = true, want false when width query did not originate from a source set")
+		t.Fatal("HasWarning() = true, want false when width query is not on an image URL")
 	}
 }
 
