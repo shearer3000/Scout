@@ -50,7 +50,7 @@ func TestFormatCrawlSummaryCountsAllLinks(t *testing.T) {
 	}
 
 	got := formatCrawlSummary(result)
-	want := "crawl finished in 1.2s\n2xx\t1\n4xx\t1\n5xx\t0"
+	want := "====[ crawl finished in 1.2s ]====\n2xx\t1\n4xx\t1\n5xx\t0"
 	if got != want {
 		t.Fatalf("formatCrawlSummary() = %q, want %q", got, want)
 	}
