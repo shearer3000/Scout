@@ -125,7 +125,7 @@ func formatOverallTime(duration time.Duration) string {
 }
 
 func formatCrawlSummary(result crawler.CrawlResult) string {
-	return fmt.Sprintf("summary\nduration\t%s\n%s", formatOverallTime(result.Duration), formatStatusSummary(result.StatusSummary()))
+	return fmt.Sprintf("crawl finished in %s\n%s", formatOverallTime(result.Duration), formatStatusSummary(result.StatusSummary()))
 }
 
 func formatStatusSummary(summary crawler.StatusSummary) string {
