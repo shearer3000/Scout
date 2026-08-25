@@ -23,16 +23,16 @@ To include common media/document URLs (like PDFs and images) in crawl:
 go run ./cmd --include-media https://example.com
 ```
 
-To show warnings only in the report:
+Bad links are listed by default. To include all discovered links in the report:
 
 ```sh
-go run ./cmd --warnings-only https://example.com
+go run ./cmd --list-all https://example.com
 ```
 
-To include media/document URLs and show warnings only:
+To include media/document URLs and all discovered links:
 
 ```sh
-go run ./cmd --include-media --warnings-only https://example.com
+go run ./cmd --include-media --list-all https://example.com
 ```
 
 Scout identifies its requests with this HTTP header:

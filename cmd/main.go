@@ -12,14 +12,14 @@ import (
 	"scout/crawler"
 )
 
-const warningsOnlyResponseTimeThreshold = 2 * time.Second
+const warningResponseTimeThreshold = 2 * time.Second
 
 func main() {
 	includeMedia := flag.Bool("include-media", false, "include common media and document URLs (pdf/images/video/audio) in results")
-	warningsOnly := flag.Bool("warnings-only", false, "show warning links only")
+	listAll := flag.Bool("list-all", false, "show all links, not just warning links")
 	showProgress := flag.Bool("progress", true, "show live crawl progress on stderr")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: scout [--include-media] [--warnings-only] [--progress=false] <url>")
+		fmt.Fprintln(os.Stderr, "usage: scout [--include-media] [--list-all] [--progress=false] <url>")
 		flag.PrintDefaults()
 	}
 	flag.CommandLine.Parse(os.Args[1:])
@@ -40,10 +40,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	links := result.Links
-	if *warningsOnly {
-		links = result.Warnings(warningsOnlyResponseTimeThreshold)
-	}
+	links := reportLinks(result, *listAll)
 
 	for _, link := range links {
 		if link.Err != nil {
@@ -54,7 +51,15 @@ func main() {
 		fmt.Println(formatLinkStatus(link.URL, link.StatusCode, link.ResponseType, link.ResponseTime))
 	}
 
-	fmt.Printf("summary\nduration\t%s\n%s\n", formatOverallTime(result.Duration), formatStatusSummary(crawler.SummarizeStatusCodes(links)))
+	fmt.Println(formatCrawlSummary(result))
+}
+
+func reportLinks(result crawler.CrawlResult, listAll bool) []crawler.LinkResult {
+	if listAll {
+		return result.Links
+	}
+
+	return result.Warnings(warningResponseTimeThreshold)
 }
 
 type progressLine struct {
@@ -117,6 +122,10 @@ func formatResponseTime(responseTime time.Duration) string {
 
 func formatOverallTime(duration time.Duration) string {
 	return fmt.Sprintf("%.1fs", duration.Seconds())
+}
+
+func formatCrawlSummary(result crawler.CrawlResult) string {
+	return fmt.Sprintf("summary\nduration\t%s\n%s", formatOverallTime(result.Duration), formatStatusSummary(result.StatusSummary()))
 }
 
 func formatStatusSummary(summary crawler.StatusSummary) string {

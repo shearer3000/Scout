@@ -40,11 +40,60 @@ func TestFormatOverallTimeRoundsToOneDecimalPlace(t *testing.T) {
 	}
 }
 
+func TestFormatCrawlSummaryCountsAllLinks(t *testing.T) {
+	result := crawler.CrawlResult{
+		Duration: 1234 * time.Millisecond,
+		Links: []crawler.LinkResult{
+			{URL: "https://example.com/ok", StatusCode: 200, ResponseTime: time.Millisecond},
+			{URL: "https://example.com/missing", StatusCode: 404, ResponseTime: time.Millisecond},
+		},
+	}
+
+	got := formatCrawlSummary(result)
+	want := "summary\nduration\t1.2s\n2xx\t1\n4xx\t1\n5xx\t0"
+	if got != want {
+		t.Fatalf("formatCrawlSummary() = %q, want %q", got, want)
+	}
+}
+
 func TestFormatStatusSummary(t *testing.T) {
 	got := formatStatusSummary(crawler.StatusSummary{TwoXX: 3, FourXX: 1, FiveXX: 2})
 	want := "2xx\t3\n4xx\t1\n5xx\t2"
 	if got != want {
 		t.Fatalf("formatStatusSummary() = %q, want %q", got, want)
+	}
+}
+
+func TestReportLinksDefaultsToWarnings(t *testing.T) {
+	result := crawler.CrawlResult{
+		Links: []crawler.LinkResult{
+			{URL: "https://example.com/ok", StatusCode: 200, ResponseTime: time.Millisecond},
+			{URL: "https://example.com/missing", StatusCode: 404, ResponseTime: time.Millisecond},
+		},
+	}
+
+	links := reportLinks(result, false)
+
+	if len(links) != 1 {
+		t.Fatalf("len(reportLinks()) = %d, want 1", len(links))
+	}
+	if links[0].URL != "https://example.com/missing" {
+		t.Fatalf("reportLinks()[0].URL = %q, want missing URL", links[0].URL)
+	}
+}
+
+func TestReportLinksIncludesAllLinksWhenListAll(t *testing.T) {
+	result := crawler.CrawlResult{
+		Links: []crawler.LinkResult{
+			{URL: "https://example.com/ok", StatusCode: 200, ResponseTime: time.Millisecond},
+			{URL: "https://example.com/missing", StatusCode: 404, ResponseTime: time.Millisecond},
+		},
+	}
+
+	links := reportLinks(result, true)
+
+	if len(links) != 2 {
+		t.Fatalf("len(reportLinks()) = %d, want 2", len(links))
 	}
 }
 
