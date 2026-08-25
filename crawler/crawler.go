@@ -333,6 +333,15 @@ func extractLinkReferences(reader io.Reader, baseURL *url.URL, includeMedia bool
 			seen[sourceLink.URL] = true
 			links = append(links, extractedLink(sourceLink))
 		}
+
+		for _, imageLink := range extractImageLinks(document, baseURL) {
+			if seen[imageLink.URL] {
+				continue
+			}
+
+			seen[imageLink.URL] = true
+			links = append(links, extractedLink(imageLink))
+		}
 	}
 
 	return links, nil
@@ -361,6 +370,50 @@ func extractSourceLinks(document *html.Node, baseURL *url.URL) []sourceElementUR
 	walk(document)
 
 	return links
+}
+
+func extractImageLinks(document *html.Node, baseURL *url.URL) []sourceElementURL {
+	var links []sourceElementURL
+	var walk func(*html.Node)
+	walk = func(node *html.Node) {
+		if node.Type == html.ElementNode && node.Data == "img" && !hasAncestorElement(node, "picture") {
+			for _, attribute := range node.Attr {
+				if attribute.Key != "src" {
+					continue
+				}
+
+				trimmedSource := strings.TrimSpace(attribute.Val)
+				if trimmedSource == "" {
+					continue
+				}
+
+				imageURL, err := url.Parse(trimmedSource)
+				if err != nil {
+					continue
+				}
+
+				resolvedURL := baseURL.ResolveReference(imageURL)
+				links = append(links, sourceElementURL{URL: resolvedURL.String(), SourceSetWidth: sourceSetWidthFromQuery(trimmedSource)})
+			}
+		}
+
+		for child := node.FirstChild; child != nil; child = child.NextSibling {
+			walk(child)
+		}
+	}
+	walk(document)
+
+	return links
+}
+
+func hasAncestorElement(node *html.Node, elementName string) bool {
+	for parent := node.Parent; parent != nil; parent = parent.Parent {
+		if parent.Type == html.ElementNode && parent.Data == elementName {
+			return true
+		}
+	}
+
+	return false
 }
 
 func extractSourceElementURLs(sourceNode *html.Node) []sourceElementURL {

@@ -103,6 +103,7 @@ func TestExtractLinksIncludesSourceElementURLsWhenMediaEnabled(t *testing.T) {
 					<source srcset="omarchy.png?width=200 200w,omarchy.png?width=400 400w,omarchy.png?width=600 600w,omarchy.png?width=800 800w" sizes="100cqw"/>
 					<img src="omarchy.png" alt="" class="o-fit__image" loading="lazy"/>
 				</picture>
+				<img src="quattro.png?width=1000" alt=""/>
 			</body>
 		</html>
 	`), baseURL, true)
@@ -118,6 +119,7 @@ func TestExtractLinksIncludesSourceElementURLsWhenMediaEnabled(t *testing.T) {
 	for _, width := range widths {
 		want = append(want, "https://example.com/gallery/omarchy.png?width="+strconv.Itoa(width))
 	}
+	want = append(want, "https://example.com/gallery/quattro.png?width=1000")
 
 	if !reflect.DeepEqual(links, want) {
 		t.Fatalf("links = %#v, want %#v", links, want)
