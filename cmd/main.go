@@ -12,8 +12,6 @@ import (
 	"scout/crawler"
 )
 
-const warningResponseTimeThreshold = 2 * time.Second
-
 func main() {
 	includeMedia := flag.Bool("include-media", false, "include common media and document URLs (pdf/images/video/audio) in results")
 	listAll := flag.Bool("list-all", false, "show all links, not just warning links")
@@ -59,7 +57,7 @@ func reportLinks(result crawler.CrawlResult, listAll bool) []crawler.LinkResult 
 		return result.Links
 	}
 
-	return result.Warnings(warningResponseTimeThreshold)
+	return result.Warnings()
 }
 
 type progressLine struct {
@@ -125,9 +123,18 @@ func formatOverallTime(duration time.Duration) string {
 }
 
 func formatCrawlSummary(result crawler.CrawlResult) string {
-	return fmt.Sprintf("====[ crawl finished in %s ]====\n%s", formatOverallTime(result.Duration), formatStatusSummary(result.StatusSummary()))
+	return fmt.Sprintf("====[ crawl finished in %s ]====\n%s", formatOverallTime(result.Duration), formatStatusSummary(result.StatusSummary(), uniqueWarningCount(result.Warnings())))
 }
 
-func formatStatusSummary(summary crawler.StatusSummary) string {
-	return fmt.Sprintf("2xx\t%d\n4xx\t%d\n5xx\t%d", summary.TwoXX, summary.FourXX, summary.FiveXX)
+func formatStatusSummary(summary crawler.StatusSummary, warningCount int) string {
+	return fmt.Sprintf("2xx\t%d\n4xx\t%d\n5xx\t%d\nIssues\t%d", summary.TwoXX, summary.FourXX, summary.FiveXX, warningCount)
+}
+
+func uniqueWarningCount(warnings []crawler.LinkResult) int {
+	seen := make(map[string]struct{}, len(warnings))
+	for _, warning := range warnings {
+		seen[warning.URL] = struct{}{}
+	}
+
+	return len(seen)
 }

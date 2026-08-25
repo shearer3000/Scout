@@ -224,10 +224,10 @@ func (result CrawlResult) ByURL() map[string]LinkResult {
 	return byURL
 }
 
-func (result CrawlResult) Warnings(threshold time.Duration) []LinkResult {
+func (result CrawlResult) Warnings() []LinkResult {
 	warnings := make([]LinkResult, 0)
 	for _, link := range result.Links {
-		if link.HasWarning(threshold) {
+		if link.HasWarning() {
 			warnings = append(warnings, link)
 		}
 	}
@@ -259,12 +259,12 @@ func SummarizeStatusCodes(links []LinkResult) StatusSummary {
 	return summary
 }
 
-func (link LinkResult) HasWarning(threshold time.Duration) bool {
+func (link LinkResult) HasWarning() bool {
 	if link.Err != nil {
 		return true
 	}
 
-	return !isSuccessStatusCode(link.StatusCode) || link.ResponseTime > threshold || link.hasOversizeResponse()
+	return !isSuccessStatusCode(link.StatusCode) || link.ResponseTime > defaultTimeThreshold || link.hasOversizeResponse()
 }
 
 func isSuccessStatusCode(statusCode int) bool {
