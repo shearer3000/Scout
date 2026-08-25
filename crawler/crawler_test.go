@@ -196,10 +196,10 @@ func TestExtractSourceElementURLs(t *testing.T) {
 	}
 
 	got := extractSourceElementURLs(sourceNode)
-	want := []string{
-		"omarchy.png?format=webp&quality=85&width=200",
-		"omarchy.png?format=webp&quality=85&width=400",
-		"omarchy.png?format=webp&quality=85&width=600",
+	want := []sourceElementURL{
+		{URL: "omarchy.png?format=webp&quality=85&width=200", SourceSetWidth: 200},
+		{URL: "omarchy.png?format=webp&quality=85&width=400", SourceSetWidth: 400},
+		{URL: "omarchy.png?format=webp&quality=85&width=600", SourceSetWidth: 600},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("extractSourceElementURLs() = %#v, want %#v", got, want)
@@ -224,6 +224,27 @@ func TestLinkResultHasWarningForOversizeResponse(t *testing.T) {
 	link := LinkResult{URL: "https://example.com/video.mp4", StatusCode: 200, ResponseSize: defaultSizeThresholdKB*10240 + 1}
 	if !link.HasWarning(defaultTimeThreshold) {
 		t.Fatal("HasWarning() = false, want true for response over extension size threshold")
+	}
+}
+
+func TestLinkResultHasWarningForOversizeSourceSetWidthResponse(t *testing.T) {
+	link := LinkResult{URL: "https://example.com/image.png?width=200", SourceSetWidth: 200, StatusCode: 200, ResponseSize: 100*1024 + 1}
+	if !link.HasWarning(defaultTimeThreshold) {
+		t.Fatal("HasWarning() = false, want true for response over source set width size threshold")
+	}
+}
+
+func TestLinkResultHasWarningIgnoresSourceSetWidthResponseAtSizeThreshold(t *testing.T) {
+	link := LinkResult{URL: "https://example.com/image.png?width=400", SourceSetWidth: 400, StatusCode: 200, ResponseSize: 150 * 1024}
+	if link.HasWarning(defaultTimeThreshold) {
+		t.Fatal("HasWarning() = true, want false for source set response at width size threshold")
+	}
+}
+
+func TestLinkResultHasWarningIgnoresWidthQueryWithoutSourceSetMetadata(t *testing.T) {
+	link := LinkResult{URL: "https://example.com/image.png?width=200", StatusCode: 200, ResponseSize: 100*1024 + 1}
+	if link.HasWarning(defaultTimeThreshold) {
+		t.Fatal("HasWarning() = true, want false when width query did not originate from a source set")
 	}
 }
 
@@ -550,6 +571,41 @@ func TestCrawlIncludesMediaWithoutDeepCrawlingMedia(t *testing.T) {
 	}
 	if childRequests != 0 {
 		t.Fatalf("asset child request count = %d, want 0", childRequests)
+	}
+}
+
+func TestCrawlRemembersSourceSetWidthForWarnings(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/":
+			response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = response.Write([]byte(`<html><body><picture><source srcset="/image.png?width=200 200w"></picture></body></html>`))
+		case "/image.png":
+			response.Header().Set("Content-Type", "image/png")
+			_, _ = response.Write([]byte(strings.Repeat("x", 100*1024+1)))
+		default:
+			http.NotFound(response, request)
+		}
+	}))
+	defer server.Close()
+
+	result, err := Crawler{IncludeMedia: true}.Crawl(context.Background(), server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assetURL := server.URL + "/image.png?width=200"
+	assetLink, ok := result.ByURL()[assetURL]
+	if !ok {
+		t.Fatalf("asset URL %q was not included in crawl results", assetURL)
+	}
+	if assetLink.SourceSetWidth != 200 {
+		t.Fatalf("SourceSetWidth = %d, want 200", assetLink.SourceSetWidth)
+	}
+
+	warnings := result.Warnings(time.Hour)
+	if len(warnings) != 1 || warnings[0].URL != assetURL {
+		t.Fatalf("Warnings() = %#v, want only %q", warnings, assetURL)
 	}
 }
 

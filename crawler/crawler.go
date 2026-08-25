@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"path"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,8 +18,10 @@ import (
 const (
 	DefaultUserAgent = "Scout Crawler"
 	// defaultTimeThreshold controls warning behavior based on request/response duration.
-	defaultTimeThreshold   = 500 * time.Millisecond
-	defaultSizeThresholdKB = 1024
+	defaultTimeThreshold    = 500 * time.Millisecond
+	defaultSizeThresholdKB  = 1024
+	videoSizeThresholdKB    = 10240
+	documentSizeThresholdKB = 25600
 )
 
 var ignoredHrefPrefixes = []string{
@@ -37,31 +40,44 @@ var mediaExtensions = map[string]int64{
 	".ico":  defaultSizeThresholdKB,
 	".tif":  defaultSizeThresholdKB,
 	".tiff": defaultSizeThresholdKB,
-	".mp3":  10240,
-	".wav":  10240,
-	".mp4":  10240,
-	".webm": 10240,
-	".mov":  10240,
+	".mp3":  videoSizeThresholdKB,
+	".wav":  videoSizeThresholdKB,
+	".mp4":  videoSizeThresholdKB,
+	".webm": videoSizeThresholdKB,
+	".mov":  videoSizeThresholdKB,
 }
 
 var docExtensions = map[string]int64{
-	".pdf":  25600,
-	".doc":  25600,
-	".docx": 25600,
-	".xls":  25600,
-	".xlsx": 25600,
-	".ppt":  25600,
-	".pptx": 25600,
+	".pdf":  documentSizeThresholdKB,
+	".doc":  documentSizeThresholdKB,
+	".docx": documentSizeThresholdKB,
+	".xls":  documentSizeThresholdKB,
+	".xlsx": documentSizeThresholdKB,
+	".ppt":  documentSizeThresholdKB,
+	".pptx": documentSizeThresholdKB,
 	".csv":  defaultSizeThresholdKB,
 	".txt":  defaultSizeThresholdKB,
 	".rtf":  defaultSizeThresholdKB,
 	".odt":  defaultSizeThresholdKB,
 	".ods":  defaultSizeThresholdKB,
 	".odp":  defaultSizeThresholdKB,
-	".zip":  25600,
+	".zip":  documentSizeThresholdKB,
 }
 
 var assetExtensions = mergeExtensionGroups(mediaExtensions, docExtensions)
+
+var sourceSetWidthSizeThresholdKB = map[int]int64{
+	200:  100,
+	400:  150,
+	600:  250,
+	800:  350,
+	1000: 450,
+	1200: 550,
+	1400: 650,
+	1600: 750,
+	1800: 900,
+	2000: defaultSizeThresholdKB,
+}
 
 type Crawler struct {
 	Client       *http.Client
@@ -83,13 +99,14 @@ type Progress struct {
 }
 
 type LinkResult struct {
-	URL          string
-	StatusCode   int
-	ResponseType string
-	ResponseTime time.Duration
-	ResponseSize int64
-	Backlinks    []string
-	Err          error
+	URL            string
+	SourceSetWidth int
+	StatusCode     int
+	ResponseType   string
+	ResponseTime   time.Duration
+	ResponseSize   int64
+	Backlinks      []string
+	Err            error
 }
 
 func Crawl(ctx context.Context, rawURL string) (CrawlResult, error) {
@@ -139,21 +156,23 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 		}
 
 		for _, link := range links {
-			linkResult, ok := linksByURL[link]
+			linkResult, ok := linksByURL[link.URL]
 			if !ok {
-				linkResult = &LinkResult{URL: link}
-				if fetchedResult, ok := fetched[link]; ok {
+				linkResult = &LinkResult{URL: link.URL, SourceSetWidth: link.SourceSetWidth}
+				if fetchedResult, ok := fetched[link.URL]; ok {
 					mergeLinkMetadata(linkResult, fetchedResult)
 				}
 
-				linksByURL[link] = linkResult
-				linkOrder = append(linkOrder, link)
+				linksByURL[link.URL] = linkResult
+				linkOrder = append(linkOrder, link.URL)
+			} else if link.SourceSetWidth != 0 && linkResult.SourceSetWidth == 0 {
+				linkResult.SourceSetWidth = link.SourceSetWidth
 			}
 
 			addBacklink(linkResult, currentURL)
-			if !visited[link] && !queued[link] {
-				queue = append(queue, link)
-				queued[link] = true
+			if !visited[link.URL] && !queued[link.URL] {
+				queue = append(queue, link.URL)
+				queued[link.URL] = true
 			}
 		}
 		crawler.reportProgress(len(fetched), len(queue), len(linksByURL))
@@ -227,14 +246,38 @@ func mergeExtensionGroups(groups ...map[string]int64) map[string]int64 {
 	return merged
 }
 
+type extractedLink struct {
+	URL            string
+	SourceSetWidth int
+}
+
+type sourceElementURL struct {
+	URL            string
+	SourceSetWidth int
+}
+
 func extractLinks(reader io.Reader, baseURL *url.URL, includeMedia bool) ([]string, error) {
+	linkReferences, err := extractLinkReferences(reader, baseURL, includeMedia)
+	if err != nil {
+		return nil, err
+	}
+
+	links := make([]string, 0, len(linkReferences))
+	for _, link := range linkReferences {
+		links = append(links, link.URL)
+	}
+
+	return links, nil
+}
+
+func extractLinkReferences(reader io.Reader, baseURL *url.URL, includeMedia bool) ([]extractedLink, error) {
 	document, err := html.Parse(reader)
 	if err != nil {
 		return nil, err
 	}
 
 	seen := make(map[string]bool)
-	var links []string
+	var links []extractedLink
 	var walk func(*html.Node)
 	walk = func(node *html.Node) {
 		if node.Type == html.ElementNode && node.Data == "a" {
@@ -268,7 +311,7 @@ func extractLinks(reader io.Reader, baseURL *url.URL, includeMedia bool) ([]stri
 			}
 
 			seen[resolvedURL.String()] = true
-			links = append(links, resolvedURL.String())
+			links = append(links, extractedLink{URL: resolvedURL.String()})
 		}
 
 		for child := node.FirstChild; child != nil; child = child.NextSibling {
@@ -279,31 +322,31 @@ func extractLinks(reader io.Reader, baseURL *url.URL, includeMedia bool) ([]stri
 
 	if includeMedia {
 		for _, sourceLink := range extractSourceLinks(document, baseURL) {
-			if seen[sourceLink] {
+			if seen[sourceLink.URL] {
 				continue
 			}
 
-			seen[sourceLink] = true
-			links = append(links, sourceLink)
+			seen[sourceLink.URL] = true
+			links = append(links, extractedLink(sourceLink))
 		}
 	}
 
 	return links, nil
 }
 
-func extractSourceLinks(document *html.Node, baseURL *url.URL) []string {
-	var links []string
+func extractSourceLinks(document *html.Node, baseURL *url.URL) []sourceElementURL {
+	var links []sourceElementURL
 	var walk func(*html.Node)
 	walk = func(node *html.Node) {
 		if node.Type == html.ElementNode && node.Data == "source" {
-			for _, rawSourceURL := range extractSourceElementURLs(node) {
-				sourceURL, err := url.Parse(rawSourceURL)
+			for _, elementURL := range extractSourceElementURLs(node) {
+				sourceURL, err := url.Parse(elementURL.URL)
 				if err != nil {
 					continue
 				}
 
 				resolvedURL := baseURL.ResolveReference(sourceURL)
-				links = append(links, resolvedURL.String())
+				links = append(links, sourceElementURL{URL: resolvedURL.String(), SourceSetWidth: elementURL.SourceSetWidth})
 			}
 		}
 
@@ -316,14 +359,14 @@ func extractSourceLinks(document *html.Node, baseURL *url.URL) []string {
 	return links
 }
 
-func extractSourceElementURLs(sourceNode *html.Node) []string {
-	var urls []string
+func extractSourceElementURLs(sourceNode *html.Node) []sourceElementURL {
+	var urls []sourceElementURL
 	for _, attribute := range sourceNode.Attr {
 		switch attribute.Key {
 		case "src":
 			trimmedSource := strings.TrimSpace(attribute.Val)
 			if trimmedSource != "" {
-				urls = append(urls, trimmedSource)
+				urls = append(urls, sourceElementURL{URL: trimmedSource})
 			}
 		case "srcset":
 			urls = append(urls, extractSrcsetURLs(attribute.Val)...)
@@ -333,22 +376,36 @@ func extractSourceElementURLs(sourceNode *html.Node) []string {
 	return urls
 }
 
-func extractSrcsetURLs(srcset string) []string {
+func extractSrcsetURLs(srcset string) []sourceElementURL {
 	if strings.TrimSpace(srcset) == "" {
 		return nil
 	}
 
-	var urls []string
+	var urls []sourceElementURL
 	for _, candidate := range strings.Split(srcset, ",") {
 		parts := strings.Fields(strings.TrimSpace(candidate))
 		if len(parts) == 0 {
 			continue
 		}
 
-		urls = append(urls, parts[0])
+		urls = append(urls, sourceElementURL{URL: parts[0], SourceSetWidth: sourceSetWidthFromQuery(parts[0])})
 	}
 
 	return urls
+}
+
+func sourceSetWidthFromQuery(rawURL string) int {
+	parsedURL, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return 0
+	}
+
+	width, err := strconv.Atoi(parsedURL.Query().Get("width"))
+	if err != nil {
+		return 0
+	}
+
+	return width
 }
 
 func hasNoFollow(rel string) bool {
@@ -422,7 +479,7 @@ func shouldExcludeHref(rawHref string, includeMedia bool) bool {
 	return !includeMedia && hasAssetExtension(rawHref)
 }
 
-func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, allowedHost string) (LinkResult, []string) {
+func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, allowedHost string) (LinkResult, []extractedLink) {
 	start := time.Now()
 	result := LinkResult{URL: rawURL}
 
@@ -457,15 +514,15 @@ func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, allowed
 		return result, nil
 	}
 
-	links, err := extractLinks(bytes.NewReader(body), pageURL, crawler.IncludeMedia)
+	links, err := extractLinkReferences(bytes.NewReader(body), pageURL, crawler.IncludeMedia)
 	if err != nil {
 		result.Err = err
 		return result, nil
 	}
 
-	var sameHostLinks []string
+	var sameHostLinks []extractedLink
 	for _, link := range links {
-		linkURL, err := url.Parse(link)
+		linkURL, err := url.Parse(link.URL)
 		if err != nil || linkURL.Host != allowedHost {
 			continue
 		}
@@ -541,8 +598,13 @@ func hasAssetExtension(rawHref string) bool {
 	return ok
 }
 
-func responseSizeWarningThreshold(rawURL string) (int64, bool) {
-	parsedURL, err := url.Parse(strings.TrimSpace(rawURL))
+func responseSizeWarningThreshold(link LinkResult) (int64, bool) {
+	if link.SourceSetWidth != 0 {
+		thresholdKB, ok := sourceSetWidthSizeThresholdKB[link.SourceSetWidth]
+		return thresholdKB * 1024, ok
+	}
+
+	parsedURL, err := url.Parse(strings.TrimSpace(link.URL))
 	if err != nil {
 		return 0, false
 	}
@@ -552,7 +614,7 @@ func responseSizeWarningThreshold(rawURL string) (int64, bool) {
 }
 
 func (link LinkResult) hasOversizeResponse() bool {
-	threshold, ok := responseSizeWarningThreshold(link.URL)
+	threshold, ok := responseSizeWarningThreshold(link)
 	if !ok {
 		return false
 	}
