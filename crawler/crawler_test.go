@@ -297,6 +297,37 @@ func TestCrawlResultWarnings(t *testing.T) {
 	}
 }
 
+func TestSummarizeStatusCodes(t *testing.T) {
+	links := []LinkResult{
+		{StatusCode: 200},
+		{StatusCode: 204},
+		{StatusCode: 301},
+		{StatusCode: 404},
+		{StatusCode: 418},
+		{StatusCode: 500},
+		{StatusCode: 0, Err: errors.New("boom")},
+	}
+
+	got := SummarizeStatusCodes(links)
+	want := StatusSummary{TwoXX: 2, ThreeXX: 1, FourXX: 2, FiveXX: 1, Other: 1}
+	if got != want {
+		t.Fatalf("SummarizeStatusCodes() = %#v, want %#v", got, want)
+	}
+}
+
+func TestCrawlResultStatusSummary(t *testing.T) {
+	result := CrawlResult{Links: []LinkResult{
+		{StatusCode: 200},
+		{StatusCode: 404},
+	}}
+
+	got := result.StatusSummary()
+	want := StatusSummary{TwoXX: 1, FourXX: 1}
+	if got != want {
+		t.Fatalf("StatusSummary() = %#v, want %#v", got, want)
+	}
+}
+
 func TestCrawlReturnsStructuredResults(t *testing.T) {
 	server := newSampleServer(t, "structured", DefaultUserAgent)
 	defer server.Close()

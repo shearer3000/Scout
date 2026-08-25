@@ -96,6 +96,14 @@ type CrawlResult struct {
 	Duration time.Duration
 }
 
+type StatusSummary struct {
+	TwoXX   int
+	ThreeXX int
+	FourXX  int
+	FiveXX  int
+	Other   int
+}
+
 type Progress struct {
 	Checked int
 	Queued  int
@@ -225,6 +233,30 @@ func (result CrawlResult) Warnings(threshold time.Duration) []LinkResult {
 	}
 
 	return warnings
+}
+
+func (result CrawlResult) StatusSummary() StatusSummary {
+	return SummarizeStatusCodes(result.Links)
+}
+
+func SummarizeStatusCodes(links []LinkResult) StatusSummary {
+	summary := StatusSummary{}
+	for _, link := range links {
+		switch {
+		case link.StatusCode >= 200 && link.StatusCode <= 299:
+			summary.TwoXX++
+		case link.StatusCode >= 300 && link.StatusCode <= 399:
+			summary.ThreeXX++
+		case link.StatusCode >= 400 && link.StatusCode <= 499:
+			summary.FourXX++
+		case link.StatusCode >= 500 && link.StatusCode <= 599:
+			summary.FiveXX++
+		default:
+			summary.Other++
+		}
+	}
+
+	return summary
 }
 
 func (link LinkResult) HasWarning(threshold time.Duration) bool {

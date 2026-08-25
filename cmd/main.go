@@ -54,7 +54,7 @@ func main() {
 		fmt.Println(formatLinkStatus(link.URL, link.StatusCode, link.ResponseType, link.ResponseTime))
 	}
 
-	fmt.Printf("[%s] urls %d\n", formatOverallTime(result.Duration), len(links))
+	fmt.Printf("summary\nduration\t%s\n%s\n", formatOverallTime(result.Duration), formatStatusSummary(crawler.SummarizeStatusCodes(links)))
 }
 
 type progressLine struct {
@@ -117,4 +117,8 @@ func formatResponseTime(responseTime time.Duration) string {
 
 func formatOverallTime(duration time.Duration) string {
 	return fmt.Sprintf("%.1fs", duration.Seconds())
+}
+
+func formatStatusSummary(summary crawler.StatusSummary) string {
+	return fmt.Sprintf("2xx\t%d\n4xx\t%d\n5xx\t%d", summary.TwoXX, summary.FourXX, summary.FiveXX)
 }

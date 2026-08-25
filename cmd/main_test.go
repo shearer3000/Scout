@@ -40,6 +40,14 @@ func TestFormatOverallTimeRoundsToOneDecimalPlace(t *testing.T) {
 	}
 }
 
+func TestFormatStatusSummary(t *testing.T) {
+	got := formatStatusSummary(crawler.StatusSummary{TwoXX: 3, FourXX: 1, FiveXX: 2})
+	want := "2xx\t3\n4xx\t1\n5xx\t2"
+	if got != want {
+		t.Fatalf("formatStatusSummary() = %q, want %q", got, want)
+	}
+}
+
 func TestFormatProgressLine(t *testing.T) {
 	got := formatProgressLine(crawler.Progress{
 		Checked: 3,

@@ -9,7 +9,7 @@
  ▀████████▀ ▀████████  ▀███████▀   ▀████████     ███     
 
 ```
-Simple Go app for plain HTTP GET crawling of same-domain anchor URLs found in a web page and prints their status codes, response types, response times, and overall crawl time.
+Simple Go app for plain HTTP GET crawling of same-domain anchor URLs found in a web page and prints their status codes, response types, response times, overall crawl time, and summary counts by HTTP status class.
 
 ## Usage
 
