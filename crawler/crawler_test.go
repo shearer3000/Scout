@@ -557,6 +557,81 @@ func TestCrawlNormalizesSeedURLTrailingSlash(t *testing.T) {
 	}
 }
 
+func TestCrawlStaysAtOrBelowSeedPath(t *testing.T) {
+	server := newSampleServer(t, "traversal", "")
+	defer server.Close()
+
+	result, err := Crawl(context.Background(), server.URL+"/a")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if result.PageURL != server.URL+"/a/" {
+		t.Fatalf("PageURL = %q, want %q", result.PageURL, server.URL+"/a/")
+	}
+
+	gotLinks := result.ByURL()
+	wantLinks := []string{
+		server.URL + "/a/a2",
+		server.URL + "/a/a2/a3",
+	}
+
+	if len(gotLinks) != len(wantLinks) {
+		t.Fatalf("len(Links) = %d, want %d", len(gotLinks), len(wantLinks))
+	}
+
+	for _, want := range wantLinks {
+		if _, ok := gotLinks[want]; !ok {
+			t.Fatalf("missing in-scope link %q", want)
+		}
+	}
+
+	outsideScopeLinks := []string{
+		server.URL + "/",
+		server.URL + "/b",
+		server.URL + "/c",
+	}
+	for _, outside := range outsideScopeLinks {
+		if _, ok := gotLinks[outside]; ok {
+			t.Fatalf("out-of-scope link %q was included", outside)
+		}
+	}
+}
+
+func TestIsInScope(t *testing.T) {
+	scopeURL, err := url.Parse("https://example.com/nzreo/")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	testCases := []struct {
+		name   string
+		rawURL string
+		wantIn bool
+	}{
+		{name: "same path", rawURL: "https://example.com/nzreo", wantIn: true},
+		{name: "descendant path", rawURL: "https://example.com/nzreo/listings", wantIn: true},
+		{name: "query under path", rawURL: "https://example.com/nzreo/?page=2", wantIn: true},
+		{name: "parent path", rawURL: "https://example.com/", wantIn: false},
+		{name: "sibling path", rawURL: "https://example.com/nzreo-archive", wantIn: false},
+		{name: "different host", rawURL: "https://other.example.com/nzreo/", wantIn: false},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			linkURL, err := url.Parse(testCase.rawURL)
+			if err != nil {
+				t.Fatalf("url.Parse(%q) returned error: %v", testCase.rawURL, err)
+			}
+
+			gotInScope := isInScope(linkURL, scopeURL)
+			if gotInScope != testCase.wantIn {
+				t.Fatalf("isInScope(%q) = %t, want %t", testCase.rawURL, gotInScope, testCase.wantIn)
+			}
+		})
+	}
+}
+
 func TestCrawlerCanUseCustomUserAgent(t *testing.T) {
 	const userAgent = "Custom Scout"
 

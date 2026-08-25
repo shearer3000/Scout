@@ -153,7 +153,7 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 		visited[currentURL] = true
 		crawler.reportProgress(len(fetched), len(queue)+1, len(linksByURL))
 
-		pageResult, links := crawler.getPageResult(ctx, currentURL, pageURL.Host)
+		pageResult, links := crawler.getPageResult(ctx, currentURL, pageURL)
 		fetched[currentURL] = pageResult
 		if currentLink, ok := linksByURL[currentURL]; ok {
 			mergeLinkMetadata(currentLink, pageResult)
@@ -568,7 +568,7 @@ func shouldExcludeHref(rawHref string, includeMedia bool) bool {
 	return !includeMedia && hasAssetExtension(rawHref)
 }
 
-func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, allowedHost string) (LinkResult, []extractedLink) {
+func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, scopeURL *url.URL) (LinkResult, []extractedLink) {
 	start := time.Now()
 	result := LinkResult{URL: rawURL}
 
@@ -609,17 +609,55 @@ func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, allowed
 		return result, nil
 	}
 
-	var sameHostLinks []extractedLink
+	var inScopeLinks []extractedLink
 	for _, link := range links {
 		linkURL, err := url.Parse(link.URL)
-		if err != nil || linkURL.Host != allowedHost {
+		if err != nil || !isInScope(linkURL, scopeURL) {
 			continue
 		}
 
-		sameHostLinks = append(sameHostLinks, link)
+		inScopeLinks = append(inScopeLinks, link)
 	}
 
-	return result, sameHostLinks
+	return result, inScopeLinks
+}
+
+func isInScope(linkURL *url.URL, scopeURL *url.URL) bool {
+	if linkURL == nil || scopeURL == nil {
+		return false
+	}
+
+	if linkURL.Host != scopeURL.Host {
+		return false
+	}
+
+	scopePath := normalizeScopePath(scopeURL.Path)
+	if scopePath == "/" {
+		return true
+	}
+
+	linkPath := linkURL.Path
+	if linkPath == "" {
+		linkPath = "/"
+	}
+
+	if linkPath == strings.TrimSuffix(scopePath, "/") {
+		return true
+	}
+
+	return strings.HasPrefix(linkPath, scopePath)
+}
+
+func normalizeScopePath(rawPath string) string {
+	if rawPath == "" || rawPath == "/" {
+		return "/"
+	}
+
+	if strings.HasSuffix(rawPath, "/") {
+		return rawPath
+	}
+
+	return rawPath + "/"
 }
 
 func (crawler Crawler) getPage(ctx context.Context, rawURL string) (*http.Response, error) {
