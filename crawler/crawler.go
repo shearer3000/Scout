@@ -23,7 +23,7 @@ const (
 
 	//size thresholds in KB
 	defaultSizeThresholdKB  = 1024
-	imageSizeThresholdKB    = 5
+	imageSizeThresholdKB    = 2048
 	videoSizeThresholdKB    = 10240
 	documentSizeThresholdKB = 25600
 )
@@ -83,7 +83,7 @@ var imageBreakpointSizeThresholdKB = map[int]int64{
 	1400: 650,
 	1600: 750,
 	1800: 900,
-	2000: defaultSizeThresholdKB,
+	2000: imageSizeThresholdKB,
 }
 
 type Crawler struct {
@@ -141,7 +141,6 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 	normalizeURLPathTrailingSlash(pageURL)
 
 	seedURL := pageURL.String()
-	shallow := isShallowSeedPath(pageURL.Path)
 	fetched := make(map[string]LinkResult)
 	visited := make(map[string]bool)
 	linksByURL := make(map[string]*LinkResult)
@@ -161,10 +160,7 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 		crawler.reportProgress(len(fetched), len(queue)+1, len(linksByURL))
 
 		pageResult, links := crawler.getPageResult(ctx, currentURL, pageURL)
-		if crawler.Single {
-			links = nil
-		}
-		if shallow && currentURL != seedURL {
+		if crawler.Single && currentURL != seedURL {
 			links = nil
 		}
 		fetched[currentURL] = pageResult
@@ -208,7 +204,15 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 		Links:   make([]LinkResult, 0, len(linkOrder)),
 	}
 	if crawler.Single {
+		sort.Strings(linkOrder)
 		result.Links = append(result.Links, fetched[seedURL])
+		for _, link := range linkOrder {
+			if link == seedURL {
+				continue
+			}
+
+			result.Links = append(result.Links, *linksByURL[link])
+		}
 		result.Duration = time.Since(start)
 
 		return result, nil
@@ -320,6 +324,7 @@ func mergeExtensionGroups(groups ...map[string]int64) map[string]int64 {
 type extractedLink struct {
 	URL            string
 	SourceSetWidth int
+	Media          bool
 }
 
 type sourceElementURL struct {
@@ -398,7 +403,7 @@ func extractLinkReferences(reader io.Reader, baseURL *url.URL, includeMedia bool
 			}
 
 			seen[sourceLink.URL] = true
-			links = append(links, extractedLink(sourceLink))
+			links = append(links, extractedLink{URL: sourceLink.URL, SourceSetWidth: sourceLink.SourceSetWidth, Media: true})
 		}
 
 		for _, imageLink := range extractImageLinks(document, baseURL) {
@@ -407,7 +412,7 @@ func extractLinkReferences(reader io.Reader, baseURL *url.URL, includeMedia bool
 			}
 
 			seen[imageLink.URL] = true
-			links = append(links, extractedLink(imageLink))
+			links = append(links, extractedLink{URL: imageLink.URL, SourceSetWidth: imageLink.SourceSetWidth, Media: true})
 		}
 	}
 
@@ -647,7 +652,7 @@ func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, scopeUR
 	var inScopeLinks []extractedLink
 	for _, link := range links {
 		linkURL, err := url.Parse(link.URL)
-		if err != nil || !isInScope(linkURL, scopeURL) {
+		if err != nil || !isInCrawlScope(linkURL, scopeURL, link.Media) {
 			continue
 		}
 
@@ -655,6 +660,18 @@ func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, scopeUR
 	}
 
 	return result, inScopeLinks
+}
+
+func isInCrawlScope(linkURL *url.URL, scopeURL *url.URL, media bool) bool {
+	if media {
+		return isSameHost(linkURL, scopeURL)
+	}
+
+	return isInScope(linkURL, scopeURL)
+}
+
+func isSameHost(linkURL *url.URL, scopeURL *url.URL) bool {
+	return linkURL != nil && scopeURL != nil && linkURL.Host == scopeURL.Host
 }
 
 func isInScope(linkURL *url.URL, scopeURL *url.URL) bool {
@@ -693,19 +710,6 @@ func normalizeScopePath(rawPath string) string {
 	}
 
 	return rawPath + "/"
-}
-
-func isShallowSeedPath(rawPath string) bool {
-	return pathSegmentCount(rawPath) > 1
-}
-
-func pathSegmentCount(rawPath string) int {
-	trimmedPath := strings.Trim(rawPath, "/")
-	if trimmedPath == "" {
-		return 0
-	}
-
-	return len(strings.Split(trimmedPath, "/"))
 }
 
 func (crawler Crawler) getPage(ctx context.Context, rawURL string) (*http.Response, error) {

@@ -636,6 +636,45 @@ func TestCrawlStaysAtOrBelowSeedPath(t *testing.T) {
 	}
 }
 
+func TestCrawlSeedPathScopeAppliesOnlyToAnchorLinks(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/about/":
+			response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = response.Write([]byte(`<html><body><a href="/media/brochure.pdf">Brochure</a><picture><source srcset="/media/hero.webp?width=800 800w"><img src="/media/hero.jpg" alt="Hero"></picture><img src="/media/logo.svg" alt="Logo"></body></html>`))
+		case "/media/hero.webp":
+			response.Header().Set("Content-Type", "image/webp")
+			_, _ = response.Write([]byte("webp"))
+		case "/media/logo.svg":
+			response.Header().Set("Content-Type", "image/svg+xml")
+			_, _ = response.Write([]byte("svg"))
+		default:
+			http.NotFound(response, request)
+		}
+	}))
+	defer server.Close()
+
+	result, err := Crawler{IncludeMedia: true}.Crawl(context.Background(), server.URL+"/about/")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	byURL := result.ByURL()
+	anchorURL := server.URL + "/media/brochure.pdf"
+	sourceURL := server.URL + "/media/hero.webp?width=800"
+	imageURL := server.URL + "/media/logo.svg"
+
+	if _, ok := byURL[anchorURL]; ok {
+		t.Fatalf("out-of-scope anchor URL %q was included", anchorURL)
+	}
+	if _, ok := byURL[sourceURL]; !ok {
+		t.Fatalf("out-of-seed-path source URL %q was not included", sourceURL)
+	}
+	if _, ok := byURL[imageURL]; !ok {
+		t.Fatalf("out-of-seed-path image URL %q was not included", imageURL)
+	}
+}
+
 func TestIsInScope(t *testing.T) {
 	scopeURL, err := url.Parse("https://example.com/nzreo/")
 	if err != nil {
@@ -762,7 +801,7 @@ func TestCrawlRemembersSourceSetWidthForWarnings(t *testing.T) {
 	}
 }
 
-func TestCrawlMultiSegmentSeedIncludesDirectLinksWithoutDeepTraversal(t *testing.T) {
+func TestCrawlMultiSegmentSeedIncludesDeepTraversalWhenNotSingle(t *testing.T) {
 	relatedRequests := 0
 	grandchildRequests := 0
 	heroRequests := 0
@@ -801,13 +840,13 @@ func TestCrawlMultiSegmentSeedIncludesDirectLinksWithoutDeepTraversal(t *testing
 	grandchildURL := server.URL + "/articles/post/related/grandchild/"
 
 	if _, ok := byURL[relatedURL]; !ok {
-		t.Fatalf("related URL %q was not included in shallow crawl results", relatedURL)
+		t.Fatalf("related URL %q was not included in crawl results", relatedURL)
 	}
 	if _, ok := byURL[heroURL]; !ok {
-		t.Fatalf("hero URL %q was not included in shallow crawl results", heroURL)
+		t.Fatalf("hero URL %q was not included in crawl results", heroURL)
 	}
-	if _, ok := byURL[grandchildURL]; ok {
-		t.Fatalf("grandchild URL %q was discovered during shallow crawl", grandchildURL)
+	if _, ok := byURL[grandchildURL]; !ok {
+		t.Fatalf("grandchild URL %q was not included in crawl results", grandchildURL)
 	}
 
 	if relatedRequests != 1 {
@@ -816,14 +855,15 @@ func TestCrawlMultiSegmentSeedIncludesDirectLinksWithoutDeepTraversal(t *testing
 	if heroRequests != 1 {
 		t.Fatalf("hero request count = %d, want 1", heroRequests)
 	}
-	if grandchildRequests != 0 {
-		t.Fatalf("grandchild request count = %d, want 0", grandchildRequests)
+	if grandchildRequests != 1 {
+		t.Fatalf("grandchild request count = %d, want 1", grandchildRequests)
 	}
 }
 
-func TestCrawlSingleReportsOnlySeedURL(t *testing.T) {
+func TestCrawlSingleReportsSeedAndDiscoveredLinksWithoutFollowing(t *testing.T) {
 	directRequests := 0
 	heroRequests := 0
+	grandchildRequests := 0
 
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
@@ -833,7 +873,11 @@ func TestCrawlSingleReportsOnlySeedURL(t *testing.T) {
 		case "/landing/direct/":
 			directRequests++
 			response.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_, _ = response.Write([]byte(`<html><body>Direct</body></html>`))
+			_, _ = response.Write([]byte(`<html><body><a href="/landing/direct/deeper/">Deeper</a>Direct</body></html>`))
+		case "/landing/direct/deeper/":
+			grandchildRequests++
+			response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = response.Write([]byte(`<html><body>Deeper</body></html>`))
 		case "/landing/hero.jpg":
 			heroRequests++
 			response.Header().Set("Content-Type", "image/jpeg")
@@ -853,8 +897,8 @@ func TestCrawlSingleReportsOnlySeedURL(t *testing.T) {
 	if result.PageURL != seedURL {
 		t.Fatalf("PageURL = %q, want %q", result.PageURL, seedURL)
 	}
-	if len(result.Links) != 1 {
-		t.Fatalf("len(Links) = %d, want 1", len(result.Links))
+	if len(result.Links) != 3 {
+		t.Fatalf("len(Links) = %d, want 3", len(result.Links))
 	}
 	if result.Links[0].URL != seedURL {
 		t.Fatalf("Links[0].URL = %q, want %q", result.Links[0].URL, seedURL)
@@ -863,11 +907,31 @@ func TestCrawlSingleReportsOnlySeedURL(t *testing.T) {
 		t.Fatalf("Links[0].StatusCode = %d, want %d", result.Links[0].StatusCode, http.StatusOK)
 	}
 
-	if directRequests != 0 {
-		t.Fatalf("direct request count = %d, want 0", directRequests)
+	byURL := result.ByURL()
+	directURL := server.URL + "/landing/direct/"
+	heroURL := server.URL + "/landing/hero.jpg"
+
+	if _, ok := byURL[directURL]; !ok {
+		t.Fatalf("direct URL %q was not included in single crawl results", directURL)
 	}
-	if heroRequests != 0 {
-		t.Fatalf("hero request count = %d, want 0", heroRequests)
+	if _, ok := byURL[heroURL]; !ok {
+		t.Fatalf("hero URL %q was not included in single crawl results", heroURL)
+	}
+	if byURL[directURL].StatusCode != http.StatusOK {
+		t.Fatalf("direct URL status = %d, want %d", byURL[directURL].StatusCode, http.StatusOK)
+	}
+	if byURL[heroURL].StatusCode != http.StatusOK {
+		t.Fatalf("hero URL status = %d, want %d", byURL[heroURL].StatusCode, http.StatusOK)
+	}
+
+	if directRequests != 1 {
+		t.Fatalf("direct request count = %d, want 1", directRequests)
+	}
+	if heroRequests != 1 {
+		t.Fatalf("hero request count = %d, want 1", heroRequests)
+	}
+	if grandchildRequests != 0 {
+		t.Fatalf("grandchild request count = %d, want 0", grandchildRequests)
 	}
 }
 

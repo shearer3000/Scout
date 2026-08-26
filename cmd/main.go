@@ -14,7 +14,7 @@ import (
 
 func main() {
 	includeMedia := flag.Bool("include-media", false, "include common media and document URLs (pdf/images/video/audio) in results")
-	single := flag.Bool("single", false, "crawl only the provided URL, without following discovered links")
+	single := flag.Bool("single", false, "crawl the provided URL and check only links discovered on that page (no deeper traversal)")
 	listAll := flag.Bool("list-all", false, "show all links, not just warning links")
 	showProgress := flag.Bool("progress", true, "show live crawl progress on stderr")
 	flag.Usage = func() {

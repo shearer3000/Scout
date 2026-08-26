@@ -23,22 +23,10 @@ To include common media/document URLs (like PDFs and images) in crawl:
 go run ./cmd --include-media https://example.com
 ```
 
-To crawl and report only the provided URL:
+To crawl the provided URL and check only links found on that page (without following links beyond that first level):
 
 ```sh
-go run ./cmd --single https://example.com/brand/page/
-```
-
-Scout chooses crawl depth from the URL path by convention. Root URLs and URLs with one path segment are deep crawls:
-
-```sh
-go run ./cmd https://example.com/brand/
-```
-
-URLs with more than one path segment crawl only that page and its direct links:
-
-```sh
-go run ./cmd https://example.com/brand/page/
+go run ./cmd --single https://example.com/about/
 ```
 
 Bad links are listed by default. To include all discovered links in the report:
@@ -47,17 +35,12 @@ Bad links are listed by default. To include all discovered links in the report:
 go run ./cmd --list-all https://example.com
 ```
 
-To include media/document URLs and all discovered links:
+Combinations:
 
 ```sh
 go run ./cmd --include-media --list-all https://example.com
 ```
 
-To crawl one page only and list all direct links discovered on that page:
-
-```sh
-go run ./cmd --list-all https://example.com/brand/page/
-```
 
 Scout identifies its requests with this HTTP header:
 
