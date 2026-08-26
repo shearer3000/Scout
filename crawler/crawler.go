@@ -23,7 +23,7 @@ const (
 
 	//size thresholds in KB
 	defaultSizeThresholdKB  = 1024
-	imageSizeThresholdKB    = 5120
+	imageSizeThresholdKB    = 5
 	videoSizeThresholdKB    = 10240
 	documentSizeThresholdKB = 25600
 )
@@ -90,6 +90,7 @@ type Crawler struct {
 	Client       *http.Client
 	UserAgent    string
 	IncludeMedia bool
+	Single       bool
 	OnProgress   func(Progress)
 }
 
@@ -140,6 +141,7 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 	normalizeURLPathTrailingSlash(pageURL)
 
 	seedURL := pageURL.String()
+	shallow := isShallowSeedPath(pageURL.Path)
 	fetched := make(map[string]LinkResult)
 	visited := make(map[string]bool)
 	linksByURL := make(map[string]*LinkResult)
@@ -159,6 +161,12 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 		crawler.reportProgress(len(fetched), len(queue)+1, len(linksByURL))
 
 		pageResult, links := crawler.getPageResult(ctx, currentURL, pageURL)
+		if crawler.Single {
+			links = nil
+		}
+		if shallow && currentURL != seedURL {
+			links = nil
+		}
 		fetched[currentURL] = pageResult
 		if currentLink, ok := linksByURL[currentURL]; ok {
 			mergeLinkMetadata(currentLink, pageResult)
@@ -199,6 +207,13 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 		PageURL: seedURL,
 		Links:   make([]LinkResult, 0, len(linkOrder)),
 	}
+	if crawler.Single {
+		result.Links = append(result.Links, fetched[seedURL])
+		result.Duration = time.Since(start)
+
+		return result, nil
+	}
+
 	sort.Strings(linkOrder)
 	for _, link := range linkOrder {
 		result.Links = append(result.Links, *linksByURL[link])
@@ -678,6 +693,19 @@ func normalizeScopePath(rawPath string) string {
 	}
 
 	return rawPath + "/"
+}
+
+func isShallowSeedPath(rawPath string) bool {
+	return pathSegmentCount(rawPath) > 1
+}
+
+func pathSegmentCount(rawPath string) int {
+	trimmedPath := strings.Trim(rawPath, "/")
+	if trimmedPath == "" {
+		return 0
+	}
+
+	return len(strings.Split(trimmedPath, "/"))
 }
 
 func (crawler Crawler) getPage(ctx context.Context, rawURL string) (*http.Response, error) {

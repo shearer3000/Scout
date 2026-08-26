@@ -762,6 +762,115 @@ func TestCrawlRemembersSourceSetWidthForWarnings(t *testing.T) {
 	}
 }
 
+func TestCrawlMultiSegmentSeedIncludesDirectLinksWithoutDeepTraversal(t *testing.T) {
+	relatedRequests := 0
+	grandchildRequests := 0
+	heroRequests := 0
+
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/articles/post/":
+			response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = response.Write([]byte(`<html><body><a href="/articles/post/related/">Related</a><img src="/articles/post/hero.jpg" alt="Hero"></body></html>`))
+		case "/articles/post/related/":
+			relatedRequests++
+			response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = response.Write([]byte(`<html><body><a href="/articles/post/related/grandchild/">Grandchild</a></body></html>`))
+		case "/articles/post/related/grandchild/":
+			grandchildRequests++
+			response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = response.Write([]byte(`<html><body>Grandchild</body></html>`))
+		case "/articles/post/hero.jpg":
+			heroRequests++
+			response.Header().Set("Content-Type", "image/jpeg")
+			_, _ = response.Write([]byte("jpg"))
+		default:
+			http.NotFound(response, request)
+		}
+	}))
+	defer server.Close()
+
+	result, err := Crawler{IncludeMedia: true}.Crawl(context.Background(), server.URL+"/articles/post/")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	byURL := result.ByURL()
+	relatedURL := server.URL + "/articles/post/related/"
+	heroURL := server.URL + "/articles/post/hero.jpg"
+	grandchildURL := server.URL + "/articles/post/related/grandchild/"
+
+	if _, ok := byURL[relatedURL]; !ok {
+		t.Fatalf("related URL %q was not included in shallow crawl results", relatedURL)
+	}
+	if _, ok := byURL[heroURL]; !ok {
+		t.Fatalf("hero URL %q was not included in shallow crawl results", heroURL)
+	}
+	if _, ok := byURL[grandchildURL]; ok {
+		t.Fatalf("grandchild URL %q was discovered during shallow crawl", grandchildURL)
+	}
+
+	if relatedRequests != 1 {
+		t.Fatalf("related request count = %d, want 1", relatedRequests)
+	}
+	if heroRequests != 1 {
+		t.Fatalf("hero request count = %d, want 1", heroRequests)
+	}
+	if grandchildRequests != 0 {
+		t.Fatalf("grandchild request count = %d, want 0", grandchildRequests)
+	}
+}
+
+func TestCrawlSingleReportsOnlySeedURL(t *testing.T) {
+	directRequests := 0
+	heroRequests := 0
+
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/landing/":
+			response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = response.Write([]byte(`<html><body><a href="/landing/direct/">Direct</a><img src="/landing/hero.jpg" alt="Hero"></body></html>`))
+		case "/landing/direct/":
+			directRequests++
+			response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = response.Write([]byte(`<html><body>Direct</body></html>`))
+		case "/landing/hero.jpg":
+			heroRequests++
+			response.Header().Set("Content-Type", "image/jpeg")
+			_, _ = response.Write([]byte("jpg"))
+		default:
+			http.NotFound(response, request)
+		}
+	}))
+	defer server.Close()
+
+	result, err := Crawler{IncludeMedia: true, Single: true}.Crawl(context.Background(), server.URL+"/landing/")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	seedURL := server.URL + "/landing/"
+	if result.PageURL != seedURL {
+		t.Fatalf("PageURL = %q, want %q", result.PageURL, seedURL)
+	}
+	if len(result.Links) != 1 {
+		t.Fatalf("len(Links) = %d, want 1", len(result.Links))
+	}
+	if result.Links[0].URL != seedURL {
+		t.Fatalf("Links[0].URL = %q, want %q", result.Links[0].URL, seedURL)
+	}
+	if result.Links[0].StatusCode != http.StatusOK {
+		t.Fatalf("Links[0].StatusCode = %d, want %d", result.Links[0].StatusCode, http.StatusOK)
+	}
+
+	if directRequests != 0 {
+		t.Fatalf("direct request count = %d, want 0", directRequests)
+	}
+	if heroRequests != 0 {
+		t.Fatalf("hero request count = %d, want 0", heroRequests)
+	}
+}
+
 func newSampleServer(t *testing.T, fixtureName string, expectedUserAgent string) *httptest.Server {
 	t.Helper()
 
