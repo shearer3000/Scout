@@ -123,18 +123,20 @@ func formatOverallTime(duration time.Duration) string {
 }
 
 func formatCrawlSummary(result crawler.CrawlResult) string {
-	return fmt.Sprintf("====[ crawl finished in %s ]====\n%s", formatOverallTime(result.Duration), formatStatusSummary(result.StatusSummary(), uniqueWarningCount(result.Warnings())))
+	return fmt.Sprintf(
+		"====[ crawl finished in %s ]====\n%s",
+		formatOverallTime(result.Duration),
+		formatStatusSummary(result.StatusSummary()),
+	)
 }
 
-func formatStatusSummary(summary crawler.StatusSummary, warningCount int) string {
-	return fmt.Sprintf("2xx\t%d\n4xx\t%d\n5xx\t%d\nIssues\t%d", summary.TwoXX, summary.FourXX, summary.FiveXX, warningCount)
-}
-
-func uniqueWarningCount(warnings []crawler.LinkResult) int {
-	seen := make(map[string]struct{}, len(warnings))
-	for _, warning := range warnings {
-		seen[warning.URL] = struct{}{}
-	}
-
-	return len(seen)
+func formatStatusSummary(summary crawler.StatusSummary) string {
+	return fmt.Sprintf(
+		"2xx\t%d\n4xx\t%d\n5xx\t%d\nSlow\t%d\nOversize\t%d",
+		summary.TwoXX,
+		summary.FourXX,
+		summary.FiveXX,
+		summary.Slow,
+		summary.Oversize,
+	)
 }

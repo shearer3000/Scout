@@ -222,10 +222,34 @@ func TestLinkResultHasWarningForSlowResponse(t *testing.T) {
 	}
 }
 
+func TestLinkResultHasSlowWarning(t *testing.T) {
+	link := LinkResult{ResponseTime: defaultTimeThreshold + time.Millisecond}
+	if !link.HasSlowWarning() {
+		t.Fatal("HasSlowWarning() = false, want true over threshold")
+	}
+
+	link = LinkResult{ResponseTime: defaultTimeThreshold}
+	if link.HasSlowWarning() {
+		t.Fatal("HasSlowWarning() = true, want false at threshold")
+	}
+}
+
 func TestLinkResultHasWarningForOversizeResponse(t *testing.T) {
 	link := LinkResult{URL: "https://example.com/video.mp4", StatusCode: 200, ResponseSize: defaultSizeThresholdKB*10240 + 1}
 	if !link.HasWarning() {
 		t.Fatal("HasWarning() = false, want true for response over extension size threshold")
+	}
+}
+
+func TestLinkResultHasOversizeWarning(t *testing.T) {
+	link := LinkResult{URL: "https://example.com/video.mp4", StatusCode: 200, ResponseSize: defaultSizeThresholdKB*10240 + 1}
+	if !link.HasOversizeWarning() {
+		t.Fatal("HasOversizeWarning() = false, want true for oversize response")
+	}
+
+	link = LinkResult{URL: "https://example.com/video.mp4", StatusCode: 200, ResponseSize: defaultSizeThresholdKB * 1024}
+	if link.HasOversizeWarning() {
+		t.Fatal("HasOversizeWarning() = true, want false at threshold")
 	}
 }
 
@@ -323,6 +347,20 @@ func TestCrawlResultStatusSummary(t *testing.T) {
 
 	got := result.StatusSummary()
 	want := StatusSummary{TwoXX: 1, FourXX: 1}
+	if got != want {
+		t.Fatalf("StatusSummary() = %#v, want %#v", got, want)
+	}
+}
+
+func TestStatusSummaryIncludesSlowAndOversize(t *testing.T) {
+	result := CrawlResult{Links: []LinkResult{
+		{URL: "https://example.com/ok", StatusCode: 200, ResponseTime: time.Millisecond},
+		{URL: "https://example.com/slow", StatusCode: 200, ResponseTime: defaultTimeThreshold + time.Millisecond},
+		{URL: "https://example.com/video.mp4", StatusCode: 200, ResponseSize: defaultSizeThresholdKB*10240 + 1},
+	}}
+
+	got := result.StatusSummary()
+	want := StatusSummary{TwoXX: 3, Slow: 1, Oversize: 1}
 	if got != want {
 		t.Fatalf("StatusSummary() = %#v, want %#v", got, want)
 	}

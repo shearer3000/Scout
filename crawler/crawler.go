@@ -17,15 +17,18 @@ import (
 
 const (
 	DefaultUserAgent = "Scout Crawler"
+
 	// defaultTimeThreshold controls warning behavior based on request/response duration.
-	defaultTimeThreshold    = 500 * time.Millisecond
+	defaultTimeThreshold = 500 * time.Millisecond
+
+	//size thresholds in KB
 	defaultSizeThresholdKB  = 1024
 	imageSizeThresholdKB    = 5120
 	videoSizeThresholdKB    = 10240
 	documentSizeThresholdKB = 25600
 )
 
-var ignoredHrefPrefixes = []string{
+var ignoredUrlPrefixes = []string{
 	"/cdn-cgi",
 }
 
@@ -97,11 +100,13 @@ type CrawlResult struct {
 }
 
 type StatusSummary struct {
-	TwoXX   int
-	ThreeXX int
-	FourXX  int
-	FiveXX  int
-	Other   int
+	TwoXX    int
+	ThreeXX  int
+	FourXX   int
+	FiveXX   int
+	Other    int
+	Slow     int
+	Oversize int
 }
 
 type Progress struct {
@@ -242,6 +247,13 @@ func (result CrawlResult) StatusSummary() StatusSummary {
 func SummarizeStatusCodes(links []LinkResult) StatusSummary {
 	summary := StatusSummary{}
 	for _, link := range links {
+		if link.HasSlowWarning() {
+			summary.Slow++
+		}
+		if link.HasOversizeWarning() {
+			summary.Oversize++
+		}
+
 		switch {
 		case link.StatusCode >= 200 && link.StatusCode <= 299:
 			summary.TwoXX++
@@ -264,7 +276,15 @@ func (link LinkResult) HasWarning() bool {
 		return true
 	}
 
-	return !isSuccessStatusCode(link.StatusCode) || link.ResponseTime > defaultTimeThreshold || link.hasOversizeResponse()
+	return !isSuccessStatusCode(link.StatusCode) || link.HasSlowWarning() || link.HasOversizeWarning()
+}
+
+func (link LinkResult) HasSlowWarning() bool {
+	return link.ResponseTime > defaultTimeThreshold
+}
+
+func (link LinkResult) HasOversizeWarning() bool {
+	return link.hasOversizeResponse()
 }
 
 func isSuccessStatusCode(statusCode int) bool {
@@ -544,14 +564,14 @@ func hasIgnoredPrefix(rawHref string) bool {
 
 	parsedHref, err := url.Parse(trimmedHref)
 	if err == nil {
-		for _, ignoredPrefix := range ignoredHrefPrefixes {
+		for _, ignoredPrefix := range ignoredUrlPrefixes {
 			if strings.HasPrefix(parsedHref.Path, ignoredPrefix) {
 				return true
 			}
 		}
 	}
 
-	for _, ignoredPrefix := range ignoredHrefPrefixes {
+	for _, ignoredPrefix := range ignoredUrlPrefixes {
 		if strings.HasPrefix(trimmedHref, ignoredPrefix) {
 			return true
 		}

@@ -46,34 +46,23 @@ func TestFormatCrawlSummaryCountsAllLinks(t *testing.T) {
 		Links: []crawler.LinkResult{
 			{URL: "https://example.com/ok", StatusCode: 200, ResponseTime: time.Millisecond},
 			{URL: "https://example.com/missing", StatusCode: 404, ResponseTime: time.Millisecond},
+			{URL: "https://example.com/slow", StatusCode: 200, ResponseTime: time.Second},
+			{URL: "https://example.com/video.mp4", StatusCode: 200, ResponseSize: 10240*1024 + 1},
 		},
 	}
 
 	got := formatCrawlSummary(result)
-	want := "====[ crawl finished in 1.2s ]====\n2xx\t1\n4xx\t1\n5xx\t0\nIssues\t1"
+	want := "====[ crawl finished in 1.2s ]====\n2xx\t3\n4xx\t1\n5xx\t0\nSlow\t1\nOversize\t1"
 	if got != want {
 		t.Fatalf("formatCrawlSummary() = %q, want %q", got, want)
 	}
 }
 
 func TestFormatStatusSummary(t *testing.T) {
-	got := formatStatusSummary(crawler.StatusSummary{TwoXX: 3, FourXX: 1, FiveXX: 2}, 4)
-	want := "2xx\t3\n4xx\t1\n5xx\t2\nIssues\t4"
+	got := formatStatusSummary(crawler.StatusSummary{TwoXX: 3, FourXX: 1, FiveXX: 2, Slow: 2, Oversize: 1})
+	want := "2xx\t3\n4xx\t1\n5xx\t2\nSlow\t2\nOversize\t1"
 	if got != want {
 		t.Fatalf("formatStatusSummary() = %q, want %q", got, want)
-	}
-}
-
-func TestUniqueWarningCount(t *testing.T) {
-	warnings := []crawler.LinkResult{
-		{URL: "https://example.com/missing", StatusCode: 404, ResponseTime: time.Millisecond},
-		{URL: "https://example.com/missing", StatusCode: 404, ResponseTime: time.Millisecond},
-		{URL: "https://example.com/slow", StatusCode: 200, ResponseTime: time.Second},
-	}
-
-	got := uniqueWarningCount(warnings)
-	if got != 2 {
-		t.Fatalf("uniqueWarningCount() = %d, want 2", got)
 	}
 }
 
