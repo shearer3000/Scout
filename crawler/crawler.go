@@ -101,13 +101,13 @@ type CrawlResult struct {
 }
 
 type StatusSummary struct {
-	TwoXX    int
-	ThreeXX  int
-	FourXX   int
-	FiveXX   int
-	Other    int
-	Slow     int
-	Oversize int
+	TwoXX         int
+	ThreeXX       int
+	FourXX        int
+	FiveXX        int
+	Other         int
+	TotalSlow     int
+	TotalOversize int
 }
 
 type Progress struct {
@@ -123,6 +123,8 @@ type LinkResult struct {
 	ResponseType   string
 	ResponseTime   time.Duration
 	ResponseSize   int64
+	Slow           bool
+	Oversize       bool
 	Backlinks      []string
 	Err            error
 }
@@ -266,11 +268,11 @@ func (result CrawlResult) StatusSummary() StatusSummary {
 func SummarizeStatusCodes(links []LinkResult) StatusSummary {
 	summary := StatusSummary{}
 	for _, link := range links {
-		if link.HasSlowWarning() {
-			summary.Slow++
+		if link.Slow {
+			summary.TotalSlow++
 		}
-		if link.HasOversizeWarning() {
-			summary.Oversize++
+		if link.Oversize {
+			summary.TotalOversize++
 		}
 
 		switch {
@@ -299,11 +301,11 @@ func (link LinkResult) HasWarning() bool {
 }
 
 func (link LinkResult) HasSlowWarning() bool {
-	return link.ResponseTime > defaultTimeThreshold
+	return link.Slow
 }
 
 func (link LinkResult) HasOversizeWarning() bool {
-	return link.hasOversizeResponse()
+	return link.Oversize
 }
 
 func isSuccessStatusCode(statusCode int) bool {
@@ -545,6 +547,7 @@ func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, scopeUR
 	result.ResponseType = response.Header.Get("Content-Type")
 	result.ResponseTime = time.Since(start)
 	result.ResponseSize = int64(len(body))
+	setLinkWarningFlags(&result)
 	if err != nil {
 		result.Err = err
 		return result, nil
@@ -665,6 +668,7 @@ func mergeLinkMetadata(link *LinkResult, metadata LinkResult) {
 	link.ResponseTime = metadata.ResponseTime
 	link.ResponseSize = metadata.ResponseSize
 	link.Err = metadata.Err
+	setLinkWarningFlags(link)
 }
 
 func addBacklink(link *LinkResult, backlink string) {
@@ -739,6 +743,11 @@ func (link LinkResult) hasOversizeResponse() bool {
 	}
 
 	return link.ResponseSize > threshold
+}
+
+func setLinkWarningFlags(link *LinkResult) {
+	link.Slow = link.ResponseTime > defaultTimeThreshold
+	link.Oversize = link.hasOversizeResponse()
 }
 
 func (crawler Crawler) isAssetURL(rawURL string) bool {

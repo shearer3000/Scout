@@ -46,8 +46,8 @@ func TestFormatCrawlSummaryCountsAllLinks(t *testing.T) {
 		Links: []crawler.LinkResult{
 			{URL: "https://example.com/ok", StatusCode: 200, ResponseTime: time.Millisecond},
 			{URL: "https://example.com/missing", StatusCode: 404, ResponseTime: time.Millisecond},
-			{URL: "https://example.com/slow", StatusCode: 200, ResponseTime: time.Second},
-			{URL: "https://example.com/video.mp4", StatusCode: 200, ResponseSize: 10240*1024 + 1},
+			{URL: "https://example.com/slow", StatusCode: 200, ResponseTime: time.Second, Slow: true},
+			{URL: "https://example.com/video.mp4", StatusCode: 200, ResponseSize: 10240*1024 + 1, Oversize: true},
 		},
 	}
 
@@ -59,7 +59,7 @@ func TestFormatCrawlSummaryCountsAllLinks(t *testing.T) {
 }
 
 func TestFormatStatusSummary(t *testing.T) {
-	got := formatStatusSummary(crawler.StatusSummary{TwoXX: 3, ThreeXX: 4, FourXX: 1, FiveXX: 2, Other: 5, Slow: 2, Oversize: 1})
+	got := formatStatusSummary(crawler.StatusSummary{TwoXX: 3, ThreeXX: 4, FourXX: 1, FiveXX: 2, Other: 5, TotalSlow: 2, TotalOversize: 1})
 	want := "2xx\t3\n3xx\t4\n4xx\t1\n5xx\t2\nOther\t5\nSlow\t2\nOversize\t1"
 	if got != want {
 		t.Fatalf("formatStatusSummary() = %q, want %q", got, want)

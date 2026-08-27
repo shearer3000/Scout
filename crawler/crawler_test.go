@@ -157,44 +157,47 @@ func TestLinkResultHasWarningForNonSuccessStatusCode(t *testing.T) {
 
 func TestLinkResultHasWarningForSlowResponse(t *testing.T) {
 	link := LinkResult{StatusCode: 200, ResponseTime: defaultTimeThreshold + time.Millisecond}
+	setLinkWarningFlags(&link)
 	if !link.HasWarning() {
 		t.Fatal("HasWarning() = false, want true for slow response")
 	}
 }
 
 func TestLinkResultHasSlowWarning(t *testing.T) {
-	link := LinkResult{ResponseTime: defaultTimeThreshold + time.Millisecond}
+	link := LinkResult{Slow: true}
 	if !link.HasSlowWarning() {
-		t.Fatal("HasSlowWarning() = false, want true over threshold")
+		t.Fatal("HasSlowWarning() = false, want true when flagged slow")
 	}
 
-	link = LinkResult{ResponseTime: defaultTimeThreshold}
+	link = LinkResult{}
 	if link.HasSlowWarning() {
-		t.Fatal("HasSlowWarning() = true, want false at threshold")
+		t.Fatal("HasSlowWarning() = true, want false when not flagged slow")
 	}
 }
 
 func TestLinkResultHasWarningForOversizeResponse(t *testing.T) {
 	link := LinkResult{URL: "https://example.com/video.mp4", StatusCode: 200, ResponseSize: defaultSizeThresholdKB*10240 + 1}
+	setLinkWarningFlags(&link)
 	if !link.HasWarning() {
 		t.Fatal("HasWarning() = false, want true for response over extension size threshold")
 	}
 }
 
 func TestLinkResultHasOversizeWarning(t *testing.T) {
-	link := LinkResult{URL: "https://example.com/video.mp4", StatusCode: 200, ResponseSize: defaultSizeThresholdKB*10240 + 1}
+	link := LinkResult{Oversize: true}
 	if !link.HasOversizeWarning() {
-		t.Fatal("HasOversizeWarning() = false, want true for oversize response")
+		t.Fatal("HasOversizeWarning() = false, want true when flagged oversize")
 	}
 
-	link = LinkResult{URL: "https://example.com/video.mp4", StatusCode: 200, ResponseSize: defaultSizeThresholdKB * 1024}
+	link = LinkResult{}
 	if link.HasOversizeWarning() {
-		t.Fatal("HasOversizeWarning() = true, want false at threshold")
+		t.Fatal("HasOversizeWarning() = true, want false when not flagged oversize")
 	}
 }
 
 func TestLinkResultHasWarningForOversizeSourceSetWidthResponse(t *testing.T) {
 	link := LinkResult{URL: "https://example.com/image.png?width=200", SourceSetWidth: 200, StatusCode: 200, ResponseSize: 100*1024 + 1}
+	setLinkWarningFlags(&link)
 	if !link.HasWarning() {
 		t.Fatal("HasWarning() = false, want true for response over image breakpoint size threshold")
 	}
@@ -202,6 +205,7 @@ func TestLinkResultHasWarningForOversizeSourceSetWidthResponse(t *testing.T) {
 
 func TestLinkResultHasWarningIgnoresSourceSetWidthResponseAtSizeThreshold(t *testing.T) {
 	link := LinkResult{URL: "https://example.com/image.png?width=400", SourceSetWidth: 400, StatusCode: 200, ResponseSize: 150 * 1024}
+	setLinkWarningFlags(&link)
 	if link.HasWarning() {
 		t.Fatal("HasWarning() = true, want false for source set response at width size threshold")
 	}
@@ -209,6 +213,7 @@ func TestLinkResultHasWarningIgnoresSourceSetWidthResponseAtSizeThreshold(t *tes
 
 func TestLinkResultHasWarningForOversizeImageBreakpointWidthResponse(t *testing.T) {
 	link := LinkResult{URL: "https://example.com/image.png?width=200", StatusCode: 200, ResponseSize: 100*1024 + 1}
+	setLinkWarningFlags(&link)
 	if !link.HasWarning() {
 		t.Fatal("HasWarning() = false, want true for image response over breakpoint width size threshold")
 	}
@@ -216,6 +221,7 @@ func TestLinkResultHasWarningForOversizeImageBreakpointWidthResponse(t *testing.
 
 func TestLinkResultHasWarningIgnoresNonImageBreakpointWidthResponse(t *testing.T) {
 	link := LinkResult{URL: "https://example.com/video.mp4?width=200", StatusCode: 200, ResponseSize: 100*1024 + 1}
+	setLinkWarningFlags(&link)
 	if link.HasWarning() {
 		t.Fatal("HasWarning() = true, want false when width query is not on an image URL")
 	}
@@ -223,6 +229,7 @@ func TestLinkResultHasWarningIgnoresNonImageBreakpointWidthResponse(t *testing.T
 
 func TestLinkResultHasWarningIgnoresResponseAtSizeThreshold(t *testing.T) {
 	link := LinkResult{URL: "https://example.com/video.mp4", StatusCode: 200, ResponseSize: defaultSizeThresholdKB * 1024}
+	setLinkWarningFlags(&link)
 	if link.HasWarning() {
 		t.Fatal("HasWarning() = true, want false for response at extension size threshold")
 	}
@@ -246,7 +253,7 @@ func TestCrawlResultWarnings(t *testing.T) {
 	result := CrawlResult{Links: []LinkResult{
 		{URL: "https://example.com/ok", StatusCode: 200, ResponseTime: 10 * time.Millisecond},
 		{URL: "https://example.com/missing", StatusCode: 404, ResponseTime: 10 * time.Millisecond},
-		{URL: "https://example.com/slow", StatusCode: 200, ResponseTime: defaultTimeThreshold + time.Millisecond},
+		{URL: "https://example.com/slow", StatusCode: 200, ResponseTime: defaultTimeThreshold + time.Millisecond, Slow: true},
 	}}
 
 	warnings := result.Warnings()
@@ -295,12 +302,12 @@ func TestCrawlResultStatusSummary(t *testing.T) {
 func TestStatusSummaryIncludesSlowAndOversize(t *testing.T) {
 	result := CrawlResult{Links: []LinkResult{
 		{URL: "https://example.com/ok", StatusCode: 200, ResponseTime: time.Millisecond},
-		{URL: "https://example.com/slow", StatusCode: 200, ResponseTime: defaultTimeThreshold + time.Millisecond},
-		{URL: "https://example.com/video.mp4", StatusCode: 200, ResponseSize: defaultSizeThresholdKB*10240 + 1},
+		{URL: "https://example.com/slow", StatusCode: 200, ResponseTime: defaultTimeThreshold + time.Millisecond, Slow: true},
+		{URL: "https://example.com/video.mp4", StatusCode: 200, ResponseSize: defaultSizeThresholdKB*10240 + 1, Oversize: true},
 	}}
 
 	got := result.StatusSummary()
-	want := StatusSummary{TwoXX: 3, Slow: 1, Oversize: 1}
+	want := StatusSummary{TwoXX: 3, TotalSlow: 1, TotalOversize: 1}
 	if got != want {
 		t.Fatalf("StatusSummary() = %#v, want %#v", got, want)
 	}
@@ -733,6 +740,9 @@ func TestCrawlRemembersImageWidthForWarnings(t *testing.T) {
 	}
 	if assetLink.SourceSetWidth != 200 {
 		t.Fatalf("SourceSetWidth = %d, want 200", assetLink.SourceSetWidth)
+	}
+	if !assetLink.Oversize {
+		t.Fatal("Oversize = false, want true for crawled image over breakpoint size threshold")
 	}
 
 	warnings := result.Warnings()

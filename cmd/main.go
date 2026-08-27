@@ -140,7 +140,7 @@ func formatStatusSummary(summary crawler.StatusSummary) string {
 		summary.FourXX,
 		summary.FiveXX,
 		summary.Other,
-		summary.Slow,
-		summary.Oversize,
+		summary.TotalSlow,
+		summary.TotalOversize,
 	)
 }
