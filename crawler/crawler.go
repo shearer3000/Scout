@@ -329,11 +329,6 @@ type extractedLink struct {
 	Media          bool
 }
 
-type imageElementURL struct {
-	URL            string
-	SourceSetWidth int
-}
-
 func extractLinks(reader io.Reader, baseURL *url.URL, includeMedia bool) ([]string, error) {
 	linkReferences, err := extractLinkReferences(reader, baseURL, includeMedia)
 	if err != nil {
@@ -405,15 +400,15 @@ func extractLinkReferences(reader io.Reader, baseURL *url.URL, includeMedia bool
 			}
 
 			seen[imageLink.URL] = true
-			links = append(links, extractedLink{URL: imageLink.URL, SourceSetWidth: imageLink.SourceSetWidth, Media: true})
+			links = append(links, imageLink)
 		}
 	}
 
 	return links, nil
 }
 
-func extractImageLinks(document *html.Node, baseURL *url.URL) []imageElementURL {
-	var links []imageElementURL
+func extractImageLinks(document *html.Node, baseURL *url.URL) []extractedLink {
+	var links []extractedLink
 	var walk func(*html.Node)
 	walk = func(node *html.Node) {
 		if node.Type == html.ElementNode && node.Data == "img" {
@@ -433,7 +428,11 @@ func extractImageLinks(document *html.Node, baseURL *url.URL) []imageElementURL 
 				}
 
 				resolvedURL := baseURL.ResolveReference(imageURL)
-				links = append(links, imageElementURL{URL: resolvedURL.String(), SourceSetWidth: sourceSetWidthFromQuery(trimmedSource)})
+				links = append(links, extractedLink{
+					URL:            resolvedURL.String(),
+					SourceSetWidth: sourceSetWidthFromQuery(trimmedSource),
+					Media:          true,
+				})
 			}
 		}
 
