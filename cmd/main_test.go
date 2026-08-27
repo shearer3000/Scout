@@ -8,17 +8,37 @@ import (
 	"scout/crawler"
 )
 
+func TestFormatLinkStatusHeader(t *testing.T) {
+	got := formatLinkStatusHeader()
+	want := "====[ link status ]====\nURL\tStatus\tResponse Type\tResponse Time\tResponse Size (bytes)\tSlow\tOversize"
+	if got != want {
+		t.Fatalf("formatLinkStatusHeader() = %q, want %q", got, want)
+	}
+}
+
 func TestFormatLinkStatus(t *testing.T) {
-	got := formatLinkStatus("https://example.com/missing", 404, "text/html; charset=utf-8", 1234*time.Microsecond)
-	want := "https://example.com/missing\t404\ttext/html; charset=utf-8\t1ms"
+	got := formatLinkStatus(crawler.LinkResult{
+		URL:          "https://example.com/missing",
+		StatusCode:   404,
+		ResponseType: "text/html; charset=utf-8",
+		ResponseTime: 1234 * time.Microsecond,
+		ResponseSize: 2048,
+		Slow:         true,
+		Oversize:     true,
+	})
+	want := "https://example.com/missing\t404\ttext/html; charset=utf-8\t1ms\t2048\ttrue\ttrue"
 	if got != want {
 		t.Fatalf("formatLinkStatus() = %q, want %q", got, want)
 	}
 }
 
 func TestFormatLinkStatusUsesUnknownResponseType(t *testing.T) {
-	got := formatLinkStatus("https://example.com/missing", 404, "", time.Millisecond)
-	want := "https://example.com/missing\t404\tunknown\t1ms"
+	got := formatLinkStatus(crawler.LinkResult{
+		URL:          "https://example.com/missing",
+		StatusCode:   404,
+		ResponseTime: time.Millisecond,
+	})
+	want := "https://example.com/missing\t404\tunknown\t1ms\t0\tfalse\tfalse"
 	if got != want {
 		t.Fatalf("formatLinkStatus() = %q, want %q", got, want)
 	}

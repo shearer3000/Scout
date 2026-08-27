@@ -42,13 +42,14 @@ func main() {
 
 	links := reportLinks(result, *list || *single)
 
+	fmt.Println(formatLinkStatusHeader())
 	for _, link := range links {
 		if link.Err != nil {
 			fmt.Printf("%s\t%s\n", link.URL, "error")
 			continue
 		}
 
-		fmt.Println(formatLinkStatus(link.URL, link.StatusCode, link.ResponseType, link.ResponseTime))
+		fmt.Println(formatLinkStatus(link))
 	}
 
 	fmt.Println(formatCrawlSummary(result))
@@ -104,8 +105,18 @@ func progressPercent(progress crawler.Progress) int {
 	return progress.Checked * 100 / total
 }
 
-func formatLinkStatus(link string, statusCode int, responseType string, responseTime time.Duration) string {
-	return link + "\t" + strconv.Itoa(statusCode) + "\t" + formatResponseType(responseType) + "\t" + formatResponseTime(responseTime)
+func formatLinkStatusHeader() string {
+	return "====[ link status ]====\nURL\tStatus\tResponse Type\tResponse Time\tResponse Size (bytes)\tSlow\tOversize"
+}
+
+func formatLinkStatus(link crawler.LinkResult) string {
+	return link.URL + "\t" +
+		strconv.Itoa(link.StatusCode) + "\t" +
+		formatResponseType(link.ResponseType) + "\t" +
+		formatResponseTime(link.ResponseTime) + "\t" +
+		strconv.FormatInt(link.ResponseSize, 10) + "\t" +
+		strconv.FormatBool(link.Slow) + "\t" +
+		strconv.FormatBool(link.Oversize)
 }
 
 func formatResponseType(responseType string) string {
