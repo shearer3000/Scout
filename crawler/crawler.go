@@ -89,7 +89,7 @@ var imageBreakpointSizeThresholdKB = map[int]int64{
 type Crawler struct {
 	Client       *http.Client
 	UserAgent    string
-	IncludeMedia bool
+	ExcludeMedia bool
 	Single       bool
 	OnProgress   func(Progress)
 }
@@ -327,7 +327,7 @@ type extractedLink struct {
 	Media          bool
 }
 
-type sourceElementURL struct {
+type imageElementURL struct {
 	URL            string
 	SourceSetWidth int
 }
@@ -397,15 +397,6 @@ func extractLinkReferences(reader io.Reader, baseURL *url.URL, includeMedia bool
 	walk(document)
 
 	if includeMedia {
-		for _, sourceLink := range extractSourceLinks(document, baseURL) {
-			if seen[sourceLink.URL] {
-				continue
-			}
-
-			seen[sourceLink.URL] = true
-			links = append(links, extractedLink{URL: sourceLink.URL, SourceSetWidth: sourceLink.SourceSetWidth, Media: true})
-		}
-
 		for _, imageLink := range extractImageLinks(document, baseURL) {
 			if seen[imageLink.URL] {
 				continue
@@ -419,36 +410,11 @@ func extractLinkReferences(reader io.Reader, baseURL *url.URL, includeMedia bool
 	return links, nil
 }
 
-func extractSourceLinks(document *html.Node, baseURL *url.URL) []sourceElementURL {
-	var links []sourceElementURL
+func extractImageLinks(document *html.Node, baseURL *url.URL) []imageElementURL {
+	var links []imageElementURL
 	var walk func(*html.Node)
 	walk = func(node *html.Node) {
-		if node.Type == html.ElementNode && node.Data == "source" {
-			for _, elementURL := range extractSourceElementURLs(node) {
-				sourceURL, err := url.Parse(elementURL.URL)
-				if err != nil {
-					continue
-				}
-
-				resolvedURL := baseURL.ResolveReference(sourceURL)
-				links = append(links, sourceElementURL{URL: resolvedURL.String(), SourceSetWidth: elementURL.SourceSetWidth})
-			}
-		}
-
-		for child := node.FirstChild; child != nil; child = child.NextSibling {
-			walk(child)
-		}
-	}
-	walk(document)
-
-	return links
-}
-
-func extractImageLinks(document *html.Node, baseURL *url.URL) []sourceElementURL {
-	var links []sourceElementURL
-	var walk func(*html.Node)
-	walk = func(node *html.Node) {
-		if node.Type == html.ElementNode && node.Data == "img" && !hasAncestorElement(node, "picture") {
+		if node.Type == html.ElementNode && node.Data == "img" {
 			for _, attribute := range node.Attr {
 				if attribute.Key != "src" {
 					continue
@@ -465,7 +431,7 @@ func extractImageLinks(document *html.Node, baseURL *url.URL) []sourceElementURL
 				}
 
 				resolvedURL := baseURL.ResolveReference(imageURL)
-				links = append(links, sourceElementURL{URL: resolvedURL.String(), SourceSetWidth: sourceSetWidthFromQuery(trimmedSource)})
+				links = append(links, imageElementURL{URL: resolvedURL.String(), SourceSetWidth: sourceSetWidthFromQuery(trimmedSource)})
 			}
 		}
 
@@ -476,51 +442,6 @@ func extractImageLinks(document *html.Node, baseURL *url.URL) []sourceElementURL
 	walk(document)
 
 	return links
-}
-
-func hasAncestorElement(node *html.Node, elementName string) bool {
-	for parent := node.Parent; parent != nil; parent = parent.Parent {
-		if parent.Type == html.ElementNode && parent.Data == elementName {
-			return true
-		}
-	}
-
-	return false
-}
-
-func extractSourceElementURLs(sourceNode *html.Node) []sourceElementURL {
-	var urls []sourceElementURL
-	for _, attribute := range sourceNode.Attr {
-		switch attribute.Key {
-		case "src":
-			trimmedSource := strings.TrimSpace(attribute.Val)
-			if trimmedSource != "" {
-				urls = append(urls, sourceElementURL{URL: trimmedSource})
-			}
-		case "srcset":
-			urls = append(urls, extractSrcsetURLs(attribute.Val)...)
-		}
-	}
-
-	return urls
-}
-
-func extractSrcsetURLs(srcset string) []sourceElementURL {
-	if strings.TrimSpace(srcset) == "" {
-		return nil
-	}
-
-	var urls []sourceElementURL
-	for _, candidate := range strings.Split(srcset, ",") {
-		parts := strings.Fields(strings.TrimSpace(candidate))
-		if len(parts) == 0 {
-			continue
-		}
-
-		urls = append(urls, sourceElementURL{URL: parts[0], SourceSetWidth: sourceSetWidthFromQuery(parts[0])})
-	}
-
-	return urls
 }
 
 func sourceSetWidthFromQuery(rawURL string) int {
@@ -643,7 +564,7 @@ func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, scopeUR
 		return result, nil
 	}
 
-	links, err := extractLinkReferences(bytes.NewReader(body), pageURL, crawler.IncludeMedia)
+	links, err := extractLinkReferences(bytes.NewReader(body), pageURL, crawler.includeMedia())
 	if err != nil {
 		result.Err = err
 		return result, nil
@@ -821,9 +742,13 @@ func (link LinkResult) hasOversizeResponse() bool {
 }
 
 func (crawler Crawler) isAssetURL(rawURL string) bool {
-	if !crawler.IncludeMedia {
+	if !crawler.includeMedia() {
 		return false
 	}
 
 	return hasAssetExtension(rawURL)
+}
+
+func (crawler Crawler) includeMedia() bool {
+	return !crawler.ExcludeMedia
 }

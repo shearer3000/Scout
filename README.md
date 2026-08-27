@@ -9,7 +9,7 @@
  ▀████████▀ ▀████████  ▀███████▀   ▀████████     ███     
 
 ```
-Simple Go app for plain HTTP GET crawling of same-domain anchor URLs found in a web page and prints their status codes, response types, response times, overall crawl time, and summary counts by HTTP status class.
+Simple Go app for plain HTTP GET crawling of same-domain anchor and image URLs found in a web page and prints their status codes, response types, response times, overall crawl time, and summary counts by HTTP status class.
 
 ## Usage
 
@@ -17,10 +17,10 @@ Simple Go app for plain HTTP GET crawling of same-domain anchor URLs found in a 
 go run ./cmd https://example.com
 ```
 
-To include common media/document URLs (like PDFs and images) in crawl:
+Common media/document URLs (like PDFs and images) are included by default. To exclude them from a crawl:
 
 ```sh
-go run ./cmd --include-media https://example.com
+go run ./cmd --exclude-media https://example.com
 ```
 
 To crawl the provided URL and check only links found on that page (without following links beyond that first level):
@@ -38,7 +38,7 @@ go run ./cmd --list-all https://example.com
 Combinations:
 
 ```sh
-go run ./cmd --include-media --list-all https://example.com
+go run ./cmd --exclude-media --list-all https://example.com
 ```
 
 

@@ -52,15 +52,15 @@ func TestFormatCrawlSummaryCountsAllLinks(t *testing.T) {
 	}
 
 	got := formatCrawlSummary(result)
-	want := "====[ crawl finished in 1.2s ]====\n2xx\t3\n4xx\t1\n5xx\t0\nSlow\t1\nOversize\t1"
+	want := "====[ crawl finished in 1.2s ]====\n2xx\t3\n3xx\t0\n4xx\t1\n5xx\t0\nOther\t0\nSlow\t1\nOversize\t1"
 	if got != want {
 		t.Fatalf("formatCrawlSummary() = %q, want %q", got, want)
 	}
 }
 
 func TestFormatStatusSummary(t *testing.T) {
-	got := formatStatusSummary(crawler.StatusSummary{TwoXX: 3, FourXX: 1, FiveXX: 2, Slow: 2, Oversize: 1})
-	want := "2xx\t3\n4xx\t1\n5xx\t2\nSlow\t2\nOversize\t1"
+	got := formatStatusSummary(crawler.StatusSummary{TwoXX: 3, ThreeXX: 4, FourXX: 1, FiveXX: 2, Other: 5, Slow: 2, Oversize: 1})
+	want := "2xx\t3\n3xx\t4\n4xx\t1\n5xx\t2\nOther\t5\nSlow\t2\nOversize\t1"
 	if got != want {
 		t.Fatalf("formatStatusSummary() = %q, want %q", got, want)
 	}

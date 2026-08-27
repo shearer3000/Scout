@@ -9,12 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
-
-	"golang.org/x/net/html"
 )
 
 func TestExtractLinks(t *testing.T) {
@@ -57,7 +54,7 @@ func TestExtractLinks(t *testing.T) {
 	}
 }
 
-func TestExtractLinksIncludesMediaWhenEnabled(t *testing.T) {
+func TestExtractLinksIncludesAnchorMediaByDefault(t *testing.T) {
 	baseURL, err := url.Parse("https://example.com/docs/index.html")
 	if err != nil {
 		t.Fatal(err)
@@ -84,49 +81,7 @@ func TestExtractLinksIncludesMediaWhenEnabled(t *testing.T) {
 	}
 }
 
-func TestExtractLinksIncludesSourceElementURLsWhenMediaEnabled(t *testing.T) {
-	baseURL, err := url.Parse("https://example.com/gallery/index.html")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	links, err := extractLinks(strings.NewReader(`
-		<!doctype html>
-		<html lang="en">
-			<head>
-				<meta charset="utf-8">
-				<title>Media assets</title>
-			</head>
-			<body>
-				<picture>
-					<source type="image/webp" srcset="omarchy.png?format=webp&quality=85&width=200 200w,omarchy.png?format=webp&quality=85&width=400 400w,omarchy.png?format=webp&quality=85&width=600 600w,omarchy.png?format=webp&quality=85&width=800 800w" sizes="100cqw"/>
-					<source srcset="omarchy.png?width=200 200w,omarchy.png?width=400 400w,omarchy.png?width=600 600w,omarchy.png?width=800 800w" sizes="100cqw"/>
-					<img src="omarchy.png" alt="" class="o-fit__image" loading="lazy"/>
-				</picture>
-				<img src="quattro.png?width=1000" alt=""/>
-			</body>
-		</html>
-	`), baseURL, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	widths := []int{200, 400, 600, 800}
-	var want []string
-	for _, width := range widths {
-		want = append(want, "https://example.com/gallery/omarchy.png?format=webp&quality=85&width="+strconv.Itoa(width))
-	}
-	for _, width := range widths {
-		want = append(want, "https://example.com/gallery/omarchy.png?width="+strconv.Itoa(width))
-	}
-	want = append(want, "https://example.com/gallery/quattro.png?width=1000")
-
-	if !reflect.DeepEqual(links, want) {
-		t.Fatalf("links = %#v, want %#v", links, want)
-	}
-}
-
-func TestExtractLinksSkipsSourceElementURLsWhenMediaDisabled(t *testing.T) {
+func TestExtractLinksIncludesImageURLsAndIgnoresSourceTagsByDefault(t *testing.T) {
 	baseURL, err := url.Parse("https://example.com/gallery/index.html")
 	if err != nil {
 		t.Fatal(err)
@@ -145,6 +100,42 @@ func TestExtractLinksSkipsSourceElementURLsWhenMediaDisabled(t *testing.T) {
 					<source srcset="omarchy.png?width=200 200w,omarchy.png?width=400 400w" sizes="100cqw"/>
 					<img src="omarchy.png" alt="" class="o-fit__image" loading="lazy"/>
 				</picture>
+				<img src="quattro.png?width=1000" alt=""/>
+			</body>
+		</html>
+	`), baseURL, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{
+		"https://example.com/gallery/omarchy.png",
+		"https://example.com/gallery/quattro.png?width=1000",
+	}
+
+	if !reflect.DeepEqual(links, want) {
+		t.Fatalf("links = %#v, want %#v", links, want)
+	}
+}
+
+func TestExtractLinksSkipsImageURLsWhenMediaExcluded(t *testing.T) {
+	baseURL, err := url.Parse("https://example.com/gallery/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	links, err := extractLinks(strings.NewReader(`
+		<!doctype html>
+		<html lang="en">
+			<head>
+				<meta charset="utf-8">
+				<title>Media assets</title>
+			</head>
+			<body>
+				<picture>
+					<source srcset="omarchy.png?width=200 200w,omarchy.png?width=400 400w" sizes="100cqw"/>
+					<img src="omarchy.png" alt="" class="o-fit__image" loading="lazy"/>
+				</picture>
 			</body>
 		</html>
 	`), baseURL, false)
@@ -154,57 +145,6 @@ func TestExtractLinksSkipsSourceElementURLsWhenMediaDisabled(t *testing.T) {
 
 	if len(links) != 0 {
 		t.Fatalf("links = %#v, want no links when media is disabled", links)
-	}
-}
-
-func TestExtractSourceElementURLs(t *testing.T) {
-	document, err := html.Parse(strings.NewReader(`
-		<!doctype html>
-		<html lang="en">
-			<head>
-				<meta charset="utf-8">
-				<title>Media assets</title>
-			</head>
-			<body>
-				<picture>
-					<source type="image/webp" srcset="omarchy.png?format=webp&quality=85&width=200 200w,omarchy.png?format=webp&quality=85&width=400 400w,omarchy.png?format=webp&quality=85&width=600 600w" sizes="100cqw"/>
-				</picture>
-			</body>
-		</html>
-	`))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var sourceNode *html.Node
-	var findSource func(*html.Node)
-	findSource = func(node *html.Node) {
-		if sourceNode != nil {
-			return
-		}
-
-		if node.Type == html.ElementNode && node.Data == "source" {
-			sourceNode = node
-			return
-		}
-
-		for child := node.FirstChild; child != nil; child = child.NextSibling {
-			findSource(child)
-		}
-	}
-	findSource(document)
-	if sourceNode == nil {
-		t.Fatal("source element was not found in test document")
-	}
-
-	got := extractSourceElementURLs(sourceNode)
-	want := []sourceElementURL{
-		{URL: "omarchy.png?format=webp&quality=85&width=200", SourceSetWidth: 200},
-		{URL: "omarchy.png?format=webp&quality=85&width=400", SourceSetWidth: 400},
-		{URL: "omarchy.png?format=webp&quality=85&width=600", SourceSetWidth: 600},
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("extractSourceElementURLs() = %#v, want %#v", got, want)
 	}
 }
 
@@ -370,7 +310,7 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 	server := newSampleServer(t, "structured", DefaultUserAgent)
 	defer server.Close()
 
-	result, err := Crawl(context.Background(), server.URL)
+	result, err := Crawler{ExcludeMedia: true}.Crawl(context.Background(), server.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -420,7 +360,7 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 		t.Fatalf("ignored /cdn-cgi link was included in crawl results")
 	}
 	if _, ok := byURL[server.URL+"/brochure.pdf"]; ok {
-		t.Fatalf("asset link was included in crawl results while IncludeMedia is disabled")
+		t.Fatalf("asset link was included in crawl results while ExcludeMedia is enabled")
 	}
 }
 
@@ -444,7 +384,7 @@ func TestCrawlReportsProgress(t *testing.T) {
 
 	foundQueuedLinks := false
 	for _, progress := range progressEvents {
-		if progress.Found == 2 && progress.Queued == 2 {
+		if progress.Found == 3 && progress.Queued == 3 {
 			foundQueuedLinks = true
 		}
 	}
@@ -453,14 +393,14 @@ func TestCrawlReportsProgress(t *testing.T) {
 	}
 
 	last := progressEvents[len(progressEvents)-1]
-	if last.Checked != 3 {
-		t.Fatalf("last Checked = %d, want 3", last.Checked)
+	if last.Checked != 4 {
+		t.Fatalf("last Checked = %d, want 4", last.Checked)
 	}
 	if last.Queued != 0 {
 		t.Fatalf("last Queued = %d, want 0", last.Queued)
 	}
-	if last.Found != 2 {
-		t.Fatalf("last Found = %d, want 2", last.Found)
+	if last.Found != 3 {
+		t.Fatalf("last Found = %d, want 3", last.Found)
 	}
 }
 
@@ -641,10 +581,10 @@ func TestCrawlSeedPathScopeAppliesOnlyToAnchorLinks(t *testing.T) {
 		switch request.URL.Path {
 		case "/about/":
 			response.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_, _ = response.Write([]byte(`<html><body><a href="/media/brochure.pdf">Brochure</a><picture><source srcset="/media/hero.webp?width=800 800w"><img src="/media/hero.jpg" alt="Hero"></picture><img src="/media/logo.svg" alt="Logo"></body></html>`))
-		case "/media/hero.webp":
-			response.Header().Set("Content-Type", "image/webp")
-			_, _ = response.Write([]byte("webp"))
+			_, _ = response.Write([]byte(`<html><body><a href="/media/brochure.pdf">Brochure</a><picture><img src="/media/hero.jpg" alt="Hero"></picture><img src="/media/logo.svg" alt="Logo"></body></html>`))
+		case "/media/hero.jpg":
+			response.Header().Set("Content-Type", "image/jpeg")
+			_, _ = response.Write([]byte("jpg"))
 		case "/media/logo.svg":
 			response.Header().Set("Content-Type", "image/svg+xml")
 			_, _ = response.Write([]byte("svg"))
@@ -654,21 +594,21 @@ func TestCrawlSeedPathScopeAppliesOnlyToAnchorLinks(t *testing.T) {
 	}))
 	defer server.Close()
 
-	result, err := Crawler{IncludeMedia: true}.Crawl(context.Background(), server.URL+"/about/")
+	result, err := Crawler{}.Crawl(context.Background(), server.URL+"/about/")
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	byURL := result.ByURL()
 	anchorURL := server.URL + "/media/brochure.pdf"
-	sourceURL := server.URL + "/media/hero.webp?width=800"
+	pictureImageURL := server.URL + "/media/hero.jpg"
 	imageURL := server.URL + "/media/logo.svg"
 
 	if _, ok := byURL[anchorURL]; ok {
 		t.Fatalf("out-of-scope anchor URL %q was included", anchorURL)
 	}
-	if _, ok := byURL[sourceURL]; !ok {
-		t.Fatalf("out-of-seed-path source URL %q was not included", sourceURL)
+	if _, ok := byURL[pictureImageURL]; !ok {
+		t.Fatalf("out-of-seed-path picture image URL %q was not included", pictureImageURL)
 	}
 	if _, ok := byURL[imageURL]; !ok {
 		t.Fatalf("out-of-seed-path image URL %q was not included", imageURL)
@@ -745,7 +685,7 @@ func TestCrawlIncludesMediaWithoutDeepCrawlingMedia(t *testing.T) {
 	}))
 	defer server.Close()
 
-	result, err := Crawler{IncludeMedia: true}.Crawl(context.Background(), server.URL)
+	result, err := Crawler{}.Crawl(context.Background(), server.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -766,12 +706,12 @@ func TestCrawlIncludesMediaWithoutDeepCrawlingMedia(t *testing.T) {
 	}
 }
 
-func TestCrawlRemembersSourceSetWidthForWarnings(t *testing.T) {
+func TestCrawlRemembersImageWidthForWarnings(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
 		case "/":
 			response.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_, _ = response.Write([]byte(`<html><body><picture><source srcset="/image.png?width=200 200w"></picture></body></html>`))
+			_, _ = response.Write([]byte(`<html><body><img src="/image.png?width=200" alt="Image"></body></html>`))
 		case "/image.png":
 			response.Header().Set("Content-Type", "image/png")
 			_, _ = response.Write([]byte(strings.Repeat("x", 100*1024+1)))
@@ -781,7 +721,7 @@ func TestCrawlRemembersSourceSetWidthForWarnings(t *testing.T) {
 	}))
 	defer server.Close()
 
-	result, err := Crawler{IncludeMedia: true}.Crawl(context.Background(), server.URL)
+	result, err := Crawler{}.Crawl(context.Background(), server.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -829,7 +769,7 @@ func TestCrawlMultiSegmentSeedIncludesDeepTraversalWhenNotSingle(t *testing.T) {
 	}))
 	defer server.Close()
 
-	result, err := Crawler{IncludeMedia: true}.Crawl(context.Background(), server.URL+"/articles/post/")
+	result, err := Crawler{}.Crawl(context.Background(), server.URL+"/articles/post/")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -888,7 +828,7 @@ func TestCrawlSingleReportsSeedAndDiscoveredLinksWithoutFollowing(t *testing.T) 
 	}))
 	defer server.Close()
 
-	result, err := Crawler{IncludeMedia: true, Single: true}.Crawl(context.Background(), server.URL+"/landing/")
+	result, err := Crawler{Single: true}.Crawl(context.Background(), server.URL+"/landing/")
 	if err != nil {
 		t.Fatal(err)
 	}

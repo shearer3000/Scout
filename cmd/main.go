@@ -13,12 +13,12 @@ import (
 )
 
 func main() {
-	includeMedia := flag.Bool("include-media", false, "include common media and document URLs (pdf/images/video/audio) in results")
+	excludeMedia := flag.Bool("exclude-media", false, "exclude common media and document URLs (pdf/images/video/audio) from results")
 	single := flag.Bool("single", false, "crawl the provided URL and check only links discovered on that page (no deeper traversal)")
 	listAll := flag.Bool("list-all", false, "show all links, not just warning links")
 	showProgress := flag.Bool("progress", true, "show live crawl progress on stderr")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: scout [--include-media] [--single] [--list-all] [--progress=false] <url>")
+		fmt.Fprintln(os.Stderr, "usage: scout [--exclude-media] [--single] [--list-all] [--progress=false] <url>")
 		flag.PrintDefaults()
 	}
 	flag.CommandLine.Parse(os.Args[1:])
@@ -30,7 +30,7 @@ func main() {
 
 	progress := newProgressLine(os.Stderr, *showProgress)
 	result, err := crawler.Crawler{
-		IncludeMedia: *includeMedia,
+		ExcludeMedia: *excludeMedia,
 		Single:       *single,
 		OnProgress:   progress.Update,
 	}.Crawl(context.Background(), flag.Arg(0))
@@ -134,10 +134,12 @@ func formatCrawlSummary(result crawler.CrawlResult) string {
 
 func formatStatusSummary(summary crawler.StatusSummary) string {
 	return fmt.Sprintf(
-		"2xx\t%d\n4xx\t%d\n5xx\t%d\nSlow\t%d\nOversize\t%d",
+		"2xx\t%d\n3xx\t%d\n4xx\t%d\n5xx\t%d\nOther\t%d\nSlow\t%d\nOversize\t%d",
 		summary.TwoXX,
+		summary.ThreeXX,
 		summary.FourXX,
 		summary.FiveXX,
+		summary.Other,
 		summary.Slow,
 		summary.Oversize,
 	)
