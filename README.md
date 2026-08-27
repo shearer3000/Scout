@@ -41,6 +41,22 @@ Combinations:
 go run ./cmd --no-media --list https://example.com
 ```
 
+## Web app
+
+Scout includes a server-rendered web interface built with `net/http`, htmx, Tailwind CSS, and Templ. Start it with:
+
+```sh
+go run ./cmd/web
+```
+
+Then open [http://localhost:8080](http://localhost:8080). Submitted crawls run in the background with two concurrent workers and a 30-minute timeout. Job state is held in memory and resets when the process stops.
+
+The initial page loads htmx, Tailwind's browser build, and web fonts from CDNs. Regenerate the checked-in Templ Go source after editing `.templ` files:
+
+```sh
+go generate ./...
+```
+
 
 Scout identifies its requests with this HTTP header:
 

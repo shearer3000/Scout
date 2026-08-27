@@ -1,0 +1,114 @@
+package web
+
+import (
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"scout/web/job"
+
+	"github.com/google/uuid"
+)
+
+type recordingEnqueuer struct {
+	id      string
+	url     string
+	noMedia bool
+	calls   int
+}
+
+func (queue *recordingEnqueuer) Enqueue(id string, rawURL string, noMedia bool) bool {
+	queue.id = id
+	queue.url = rawURL
+	queue.noMedia = noMedia
+	queue.calls++
+	return true
+}
+
+func TestCreateCrawlReturnsAcceptedTemplFragment(t *testing.T) {
+	jobs := job.NewStore()
+	queue := &recordingEnqueuer{}
+	handler := NewServer(jobs, queue, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	form := url.Values{"url": {"https://example.com/docs"}, "no_media": {"on"}}
+	request := httptest.NewRequest(http.MethodPost, "/crawls", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	response := httptest.NewRecorder()
+
+	handler.ServeHTTP(response, request)
+
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, want %d; body = %s", response.Code, http.StatusAccepted, response.Body.String())
+	}
+	if uuid.Validate(queue.id) != nil {
+		t.Fatalf("queued ID %q is not a UUID", queue.id)
+	}
+	if queue.url != "https://example.com/docs" || !queue.noMedia || queue.calls != 1 {
+		t.Fatalf("queued request = (%q, %t, %d calls), want URL, no-media, one call", queue.url, queue.noMedia, queue.calls)
+	}
+	if response.Header().Get("Location") != "/crawls/"+queue.id {
+		t.Fatalf("Location = %q, want crawl resource", response.Header().Get("Location"))
+	}
+	if !strings.Contains(response.Body.String(), queue.id) || !strings.Contains(response.Body.String(), "queued") {
+		t.Fatalf("response fragment does not contain queued crawl: %s", response.Body.String())
+	}
+
+	stored, exists := jobs.Get(queue.id)
+	if !exists || stored.URL != queue.url || !stored.NoMedia || stored.Status != job.StatusQueued {
+		t.Fatalf("stored crawl = %+v, exists = %t", stored, exists)
+	}
+}
+
+func TestCreateCrawlReturnsHTMXValidationFragment(t *testing.T) {
+	queue := &recordingEnqueuer{}
+	handler := NewServer(job.NewStore(), queue, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	request := httptest.NewRequest(http.MethodPost, "/crawls", strings.NewReader("url=example.com"))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	response := httptest.NewRecorder()
+
+	handler.ServeHTTP(response, request)
+
+	if response.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusUnprocessableEntity)
+	}
+	if response.Header().Get("HX-Retarget") != "#form-error" || response.Header().Get("HX-Reswap") != "innerHTML" {
+		t.Fatalf("htmx headers = %q, %q", response.Header().Get("HX-Retarget"), response.Header().Get("HX-Reswap"))
+	}
+	if queue.calls != 0 || !strings.Contains(response.Body.String(), "absolute HTTP or HTTPS URL") {
+		t.Fatalf("invalid request was queued or error was not rendered: %s", response.Body.String())
+	}
+}
+
+func TestGetCrawlResultsReturnsSelectedCrawl(t *testing.T) {
+	jobs := job.NewStore()
+	jobs.Create(job.Crawl{
+		ID:     "crawl-1",
+		URL:    "https://example.com/docs",
+		Status: job.StatusRunning,
+	})
+	handler := NewServer(jobs, &recordingEnqueuer{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	response := httptest.NewRecorder()
+
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/crawls/crawl-1/results", nil))
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusOK)
+	}
+	body := response.Body.String()
+	if !strings.Contains(body, "example.com") || !strings.Contains(body, "Results") || !strings.Contains(body, "Crawling") {
+		t.Fatalf("result fragment does not describe selected crawl: %s", body)
+	}
+}
+
+func TestUnknownRouteReturnsNotFound(t *testing.T) {
+	handler := NewServer(job.NewStore(), &recordingEnqueuer{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/unknown", nil))
+
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusNotFound)
+	}
+}

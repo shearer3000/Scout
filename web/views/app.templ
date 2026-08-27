@@ -1,0 +1,287 @@
+package views
+
+import (
+	"fmt"
+	"net/url"
+	"strconv"
+	"time"
+
+	templpkg "github.com/a-h/templ"
+	"scout/crawler"
+	"scout/web/job"
+)
+
+templ Page(crawls []job.Crawl) {
+	<!doctype html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>Scout</title>
+			<link rel="preconnect" href="https://fonts.googleapis.com"/>
+			<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+			<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+			<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+			<script src="https://unpkg.com/htmx.org@2.0.8"></script>
+			<style type="text/tailwindcss">
+				@theme {
+					--font-mono: "DM Mono", monospace;
+					--color-ink: oklch(14.5% 0 none);
+					--color-paper: oklch(98.4% 0.003 247.858);
+					--color-line: #d9ddd5;
+					--color-logo: oklch(52.7% 0.154 150.069);
+					--color-modal: oklch(52.7% 0.154 150.069);
+					--color-moss: oklch(52.7% 0.154 150.069);
+					--color-coral: #c5442d;
+				}
+				.htmx-request .submit-label { opacity: 0; }
+				.htmx-request .submit-progress { display: inline-flex; }
+				.activity-item[aria-current="true"] { background: oklch(52.7% 0.154 150.069); }
+			</style>
+			<script>
+				function openCrawlModal() {
+					const modal = document.getElementById("crawl-modal");
+					modal.showModal();
+					requestAnimationFrame(() => document.getElementById("url").focus());
+				}
+				function closeCrawlModal() {
+					document.getElementById("crawl-modal").close();
+				}
+				document.addEventListener("keydown", function (event) {
+					if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "n") {
+						event.preventDefault();
+						openCrawlModal();
+					}
+				});
+				document.addEventListener("htmx:beforeSwap", function (event) {
+					if (event.detail.xhr.status === 422) {
+						event.detail.shouldSwap = true;
+						event.detail.isError = false;
+					}
+				});
+				document.addEventListener("htmx:afterRequest", function (event) {
+					if (event.detail.successful && event.detail.elt.id === "crawl-form") {
+						closeCrawlModal();
+						event.detail.elt.reset();
+					}
+				});
+			</script>
+		</head>
+		<body class="min-h-screen bg-paper font-sans text-ink antialiased">
+			<div class="grid min-h-screen grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
+				<header class="flex items-center gap-6 px-5 py-5 sm:px-8 lg:col-start-1 lg:row-start-1">
+					<a href="/" class="text-5xl font-bold text-logo sm:text-6xl" aria-label="Scout home">Scout</a>
+					<button type="button" onclick="openCrawlModal()" class="flex items-center gap-3 rounded-md bg-ink px-3 py-2 text-sm font-medium text-paper hover:bg-moss focus:outline-none focus:ring-2 focus:ring-moss focus:ring-offset-2 focus:ring-offset-paper">
+						<span>New crawl</span><kbd class="font-mono text-[10px] opacity-60">Ctrl N</kbd>
+					</button>
+				</header>
+				<main id="results" class="min-w-0 px-5 py-8 sm:px-8 lg:col-start-1 lg:row-start-2 lg:px-10 lg:py-10">
+					if len(crawls) > 0 {
+						@CrawlResults(crawls[0])
+					} else {
+						@ResultsEmptyState()
+					}
+				</main>
+				<aside class="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+					<div class="sticky top-0 px-5 py-7 lg:h-screen lg:overflow-y-auto lg:px-6">
+						<div class="mb-6 flex items-baseline justify-between"><h2 class="text-lg font-semibold">Activity</h2><span class="font-mono text-[10px] uppercase text-ink/40">Recent</span></div>
+						<div id="crawl-list" class="-mx-2 space-y-1">
+						if len(crawls) == 0 {
+							@EmptyState()
+						}
+						for _, crawl := range crawls {
+							@CrawlRow(crawl)
+						}
+						</div>
+					</div>
+				</aside>
+			</div>
+			<dialog id="crawl-modal" onclick="if (event.target === this) closeCrawlModal()" class="m-auto w-[min(34rem,calc(100%-2rem))] overflow-hidden rounded-lg bg-modal p-0 text-ink shadow-2xl backdrop:bg-black/65">
+				<div class="flex items-center justify-between px-5 py-4 sm:px-6"><h2 class="text-lg font-semibold">New crawl</h2><button type="button" onclick="closeCrawlModal()" aria-label="Close" title="Close" class="grid size-9 place-items-center rounded-full text-2xl leading-none text-ink/65 hover:bg-black/10">&times;</button></div>
+				<div class="p-5 sm:p-6">@CrawlForm()</div>
+			</dialog>
+		</body>
+	</html>
+}
+
+templ CrawlForm() {
+	<form id="crawl-form" hx-post="/crawls" hx-target="#crawl-list" hx-swap="afterbegin" hx-disabled-elt="find button" class="space-y-5">
+		<div>
+			<label for="url" class="mb-2 block text-sm font-medium">URL</label>
+			<input id="url" name="url" type="url" required placeholder="https://example.com/" class="w-full rounded-md bg-paper px-4 py-3 text-base text-ink outline-none placeholder:text-ink/40 focus:ring-2 focus:ring-ink/70"/>
+		</div>
+		<label class="flex cursor-pointer items-start gap-3 text-sm">
+			<input name="no_media" type="checkbox" class="mt-0.5 size-4 accent-moss"/>
+			<span><span class="font-medium">Exclude media and documents</span><span class="mt-1 block text-ink/65">Skip common image, video, audio, and document URLs.</span></span>
+		</label>
+		<div id="form-error" aria-live="polite"></div>
+		<div class="flex justify-end gap-3 pt-1">
+			<button type="button" onclick="closeCrawlModal()" class="rounded-md px-4 py-2.5 text-sm font-medium hover:bg-black/10">Cancel</button>
+			<button type="submit" class="relative min-w-28 rounded-md bg-paper px-5 py-2.5 text-sm font-semibold text-ink hover:bg-ink hover:text-paper focus:outline-none focus:ring-2 focus:ring-paper focus:ring-offset-2 focus:ring-offset-modal disabled:cursor-wait">
+				<span class="submit-label">Start crawl</span>
+				<span class="submit-progress absolute inset-0 hidden items-center justify-center font-mono text-[10px] uppercase">Queuing...</span>
+			</button>
+		</div>
+	</form>
+}
+
+templ ResultsEmptyState() {
+	<div class="grid min-h-[60vh] place-items-center text-center">
+		<div><h1 class="text-xl font-medium">No crawl selected</h1><p class="mt-2 text-sm text-ink/45">Start a crawl or choose one from Activity.</p></div>
+	</div>
+}
+
+templ EmptyState() {
+	<p id="empty-state" class="px-2 py-4 text-sm text-ink/45">No activity yet.</p>
+}
+
+templ CreateCrawlResponse(crawl job.Crawl) {
+	<div id="form-error" hx-swap-oob="true"></div>
+	<div id="empty-state" hx-swap-oob="delete"></div>
+	@CrawlRow(crawl)
+}
+
+templ FormError(message string) {
+	<p class="rounded-md bg-coral/20 px-3 py-2 text-sm text-ink">{ message }</p>
+}
+
+templ CrawlRow(crawl job.Crawl) {
+	<div id={ "crawl-" + crawl.ID } { pollingAttributes(crawl)... }>
+		<button type="button" class="activity-item block w-full rounded-md px-3 py-3 text-left hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-moss" hx-get={ "/crawls/" + url.PathEscape(crawl.ID) + "/results" } hx-target="#results" hx-swap="innerHTML">
+			<span class="flex items-center justify-between gap-3"><span class="min-w-0 truncate text-sm font-medium">{ displayHost(crawl.URL) }</span><span class={ statusDotClass(crawl.Status) } title={ string(crawl.Status) }></span></span>
+			<span class="mt-1.5 flex items-center justify-between gap-3 font-mono text-[10px] text-ink/40">
+				<span>{ crawl.CreatedAt.Local().Format("02 Jan, 15:04") }</span>
+				if crawl.Status == job.StatusRunning {
+					<span>{ strconv.Itoa(crawl.Progress.Checked) } checked</span>
+				} else {
+					<span class="uppercase">{ string(crawl.Status) }</span>
+				}
+			</span>
+		</button>
+	</div>
+}
+
+templ CrawlResults(crawl job.Crawl) {
+	<section aria-labelledby="results-heading">
+		<div class="flex flex-col gap-4 pb-6 sm:flex-row sm:items-end sm:justify-between">
+			<div class="min-w-0">
+				<p class="mb-2 font-mono text-[10px] uppercase text-moss">Results</p>
+				<h1 id="results-heading" class="truncate text-2xl font-semibold sm:text-3xl">{ displayHost(crawl.URL) }</h1>
+				<a href={ templpkg.SafeURL(crawl.URL) } target="_blank" rel="noreferrer" class="mt-2 block truncate text-sm text-ink/45 hover:text-moss">{ crawl.URL }</a>
+			</div>
+			<span class={ resultStatusClass(crawl.Status) }>{ string(crawl.Status) }</span>
+		</div>
+		if crawl.Status == job.StatusQueued || crawl.Status == job.StatusRunning {
+			<div class="py-8" hx-get={ "/crawls/" + url.PathEscape(crawl.ID) + "/results" } hx-trigger="every 1s" hx-target="#results" hx-swap="innerHTML">
+				<div class="mb-3 flex justify-between text-sm"><span>Crawling</span><span class="font-mono text-xs text-ink/50">{ strconv.Itoa(crawl.Progress.Checked) } checked</span></div>
+				<div class="h-1 overflow-hidden rounded-full bg-white/15"><div class="h-full rounded-full bg-moss transition-all" style={ "width:" + progressPercent(crawl) + "%" }></div></div>
+			</div>
+		}
+		if crawl.Status == job.StatusFailed {
+			<p class="mt-8 rounded-md bg-coral/15 p-4 text-sm text-coral">{ crawl.Error }</p>
+		}
+		if crawl.Status == job.StatusCompleted && crawl.Result != nil {
+			@CrawlSummary(crawl)
+			@ResultTable(crawl.Result.Links)
+		}
+	</section>
+}
+
+templ CrawlSummary(crawl job.Crawl) {
+	<dl class="grid grid-cols-2 py-7 sm:grid-cols-4">
+		@Metric("Checked", strconv.Itoa(len(crawl.Result.Links)))
+		@Metric("Warnings", strconv.Itoa(len(crawl.Result.Warnings())))
+		@Metric("Duration", formatDuration(crawl.Result.Duration))
+		@Metric("4xx / 5xx", errorCount(crawl))
+	</dl>
+}
+
+templ Metric(label string, value string) {
+	<div class="py-2 sm:px-5 sm:first:pl-0"><dt class="font-mono text-[10px] uppercase text-ink/40">{ label }</dt><dd class="mt-1 text-2xl font-semibold">{ value }</dd></div>
+}
+
+templ ResultTable(links []crawler.LinkResult) {
+	<div class="overflow-x-auto pt-8">
+		<table class="w-full min-w-[42rem] border-collapse text-left text-sm">
+			<thead><tr class="font-mono text-[10px] uppercase text-ink/40"><th class="pb-3 pr-5 font-normal">URL</th><th class="px-3 pb-3 font-normal">Status</th><th class="px-3 pb-3 font-normal">Type</th><th class="px-3 pb-3 text-right font-normal">Time</th><th class="pb-3 pl-3 text-right font-normal">Size</th></tr></thead>
+			<tbody>
+				for _, link := range links {
+					<tr><td class="max-w-md truncate py-3 pr-5"><a href={ templpkg.SafeURL(link.URL) } target="_blank" rel="noreferrer" class="hover:text-moss">{ link.URL }</a></td><td class="px-3 py-3 font-mono text-xs">{ resultStatus(link) }</td><td class="max-w-32 truncate px-3 py-3 text-ink/50">{ link.ResponseType }</td><td class="px-3 py-3 text-right font-mono text-xs">{ formatDuration(link.ResponseTime) }</td><td class="py-3 pl-3 text-right font-mono text-xs">{ formatSize(link.ResponseSize) }</td></tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+func pollingAttributes(crawl job.Crawl) templpkg.Attributes {
+	if crawl.Status != job.StatusQueued && crawl.Status != job.StatusRunning {
+		return templpkg.Attributes{}
+	}
+	return templpkg.Attributes{
+		"hx-get": "/crawls/" + url.PathEscape(crawl.ID),
+		"hx-trigger": "every 1s",
+		"hx-target": "this",
+		"hx-swap": "outerHTML",
+	}
+}
+
+func statusDotClass(status job.Status) string {
+	base := "size-2 shrink-0 rounded-full "
+	if status == job.StatusFailed {
+		return base + "bg-coral"
+	}
+	if status == job.StatusCompleted {
+		return base + "bg-ink"
+	}
+	return base + "bg-moss"
+}
+
+func resultStatusClass(status job.Status) string {
+	base := "w-fit shrink-0 rounded-full px-2.5 py-1 font-mono text-[10px] uppercase "
+	if status == job.StatusFailed {
+		return base + "bg-coral/15 text-coral"
+	}
+	return base + "bg-white/10 text-ink/55"
+}
+
+func displayHost(rawURL string) string {
+	parsed, err := url.Parse(rawURL)
+	if err != nil || parsed.Host == "" {
+		return rawURL
+	}
+	return parsed.Host
+}
+
+func progressPercent(crawl job.Crawl) string {
+	total := crawl.Progress.Checked + crawl.Progress.Queued
+	if total == 0 {
+		return "4"
+	}
+	return fmt.Sprintf("%d", crawl.Progress.Checked * 100 / total)
+}
+
+func formatDuration(duration time.Duration) string {
+	return fmt.Sprintf("%.1fs", duration.Seconds())
+}
+
+func formatSize(bytes int64) string {
+	if bytes < 1024 {
+		return fmt.Sprintf("%d B", bytes)
+	}
+	if bytes < 1024*1024 {
+		return fmt.Sprintf("%.1f KB", float64(bytes)/1024)
+	}
+	return fmt.Sprintf("%.1f MB", float64(bytes)/(1024*1024))
+}
+
+func resultStatus(link crawler.LinkResult) string {
+	if link.Err != nil {
+		return "Error"
+	}
+	return strconv.Itoa(link.StatusCode)
+}
+
+func errorCount(crawl job.Crawl) string {
+	summary := crawl.Result.StatusSummary()
+	return fmt.Sprintf("%d / %d", summary.FourXX, summary.FiveXX)
+}

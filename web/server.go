@@ -1,0 +1,126 @@
+package web
+
+import (
+	"bytes"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"scout/web/job"
+	"scout/web/views"
+
+	"github.com/a-h/templ"
+	"github.com/google/uuid"
+)
+
+type enqueuer interface {
+	Enqueue(id string, rawURL string, noMedia bool) bool
+}
+
+type Server struct {
+	jobs   *job.Store
+	runner enqueuer
+	logger *slog.Logger
+}
+
+func NewServer(jobs *job.Store, runner enqueuer, logger *slog.Logger) http.Handler {
+	server := &Server{jobs: jobs, runner: runner, logger: logger}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", server.index)
+	mux.HandleFunc("POST /crawls", server.createCrawl)
+	mux.HandleFunc("GET /crawls/{id}", server.getCrawl)
+	mux.HandleFunc("GET /crawls/{id}/results", server.getCrawlResults)
+	return mux
+}
+
+func (server *Server) index(w http.ResponseWriter, r *http.Request) {
+	server.render(w, r, http.StatusOK, views.Page(server.jobs.List()))
+}
+
+func (server *Server) createCrawl(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		server.validationError(w, r, "Unable to read the submitted form.")
+		return
+	}
+
+	rawURL, valid := normaliseURL(r.FormValue("url"))
+	if !valid {
+		server.validationError(w, r, "Enter an absolute HTTP or HTTPS URL.")
+		return
+	}
+
+	now := time.Now().UTC()
+	crawl := job.Crawl{
+		ID:        uuid.NewString(),
+		URL:       rawURL,
+		NoMedia:   r.Form.Has("no_media"),
+		Status:    job.StatusQueued,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if !server.jobs.Create(crawl) {
+		http.Error(w, "Unable to create crawl", http.StatusInternalServerError)
+		return
+	}
+	if !server.runner.Enqueue(crawl.ID, crawl.URL, crawl.NoMedia) {
+		server.jobs.Update(crawl.ID, func(crawl *job.Crawl) {
+			crawl.Status = job.StatusFailed
+			crawl.Error = "The crawl queue is full."
+			crawl.UpdatedAt = time.Now().UTC()
+		})
+		http.Error(w, "Crawl queue is full", http.StatusServiceUnavailable)
+		return
+	}
+
+	w.Header().Set("Location", "/crawls/"+url.PathEscape(crawl.ID))
+	server.render(w, r, http.StatusAccepted, views.CreateCrawlResponse(crawl))
+}
+
+func (server *Server) getCrawl(w http.ResponseWriter, r *http.Request) {
+	crawl, exists := server.jobs.Get(r.PathValue("id"))
+	if !exists {
+		http.NotFound(w, r)
+		return
+	}
+	server.render(w, r, http.StatusOK, views.CrawlRow(crawl))
+}
+
+func (server *Server) getCrawlResults(w http.ResponseWriter, r *http.Request) {
+	crawl, exists := server.jobs.Get(r.PathValue("id"))
+	if !exists {
+		http.NotFound(w, r)
+		return
+	}
+	server.render(w, r, http.StatusOK, views.CrawlResults(crawl))
+}
+
+func (server *Server) validationError(w http.ResponseWriter, r *http.Request, message string) {
+	w.Header().Set("HX-Retarget", "#form-error")
+	w.Header().Set("HX-Reswap", "innerHTML")
+	server.render(w, r, http.StatusUnprocessableEntity, views.FormError(message))
+}
+
+func (server *Server) render(w http.ResponseWriter, r *http.Request, status int, component templ.Component) {
+	var body bytes.Buffer
+	if err := component.Render(r.Context(), &body); err != nil {
+		server.logger.Error("render template", "error", err)
+		http.Error(w, "Unable to render response", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	if _, err := body.WriteTo(w); err != nil {
+		server.logger.Error("write response", "error", err)
+	}
+}
+
+func normaliseURL(rawURL string) (string, bool) {
+	parsed, err := url.ParseRequestURI(strings.TrimSpace(rawURL))
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return "", false
+	}
+	return parsed.String(), true
+}
