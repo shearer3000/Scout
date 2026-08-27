@@ -13,12 +13,12 @@ import (
 )
 
 func main() {
-	excludeMedia := flag.Bool("exclude-media", false, "exclude common media and document URLs (pdf/images/video/audio) from results")
+	noMedia := flag.Bool("no-media", false, "exclude common media and document URLs (pdf/images/video/audio) from results")
 	single := flag.Bool("single", false, "crawl the provided URL and check only links discovered on that page (no deeper traversal)")
-	listAll := flag.Bool("list-all", false, "show all links, not just warning links")
+	list := flag.Bool("list", false, "show all links, not just warning links")
 	showProgress := flag.Bool("progress", true, "show live crawl progress on stderr")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: scout [--exclude-media] [--single] [--list-all] [--progress=false] <url>")
+		fmt.Fprintln(os.Stderr, "usage: scout [--no-media] [--single] [--list] [--progress=false] <url>")
 		flag.PrintDefaults()
 	}
 	flag.CommandLine.Parse(os.Args[1:])
@@ -30,9 +30,9 @@ func main() {
 
 	progress := newProgressLine(os.Stderr, *showProgress)
 	result, err := crawler.Crawler{
-		ExcludeMedia: *excludeMedia,
-		Single:       *single,
-		OnProgress:   progress.Update,
+		NoMedia:    *noMedia,
+		Single:     *single,
+		OnProgress: progress.Update,
 	}.Crawl(context.Background(), flag.Arg(0))
 	progress.Done()
 	if err != nil {
@@ -40,7 +40,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	links := reportLinks(result, *listAll || *single)
+	links := reportLinks(result, *list || *single)
 
 	for _, link := range links {
 		if link.Err != nil {
@@ -54,8 +54,8 @@ func main() {
 	fmt.Println(formatCrawlSummary(result))
 }
 
-func reportLinks(result crawler.CrawlResult, listAll bool) []crawler.LinkResult {
-	if listAll {
+func reportLinks(result crawler.CrawlResult, list bool) []crawler.LinkResult {
+	if list {
 		return result.Links
 	}
 

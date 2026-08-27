@@ -84,7 +84,7 @@ func TestReportLinksDefaultsToWarnings(t *testing.T) {
 	}
 }
 
-func TestReportLinksIncludesAllLinksWhenListAll(t *testing.T) {
+func TestReportLinksIncludesAllLinksWhenListEnabled(t *testing.T) {
 	result := crawler.CrawlResult{
 		Links: []crawler.LinkResult{
 			{URL: "https://example.com/ok", StatusCode: 200, ResponseTime: time.Millisecond},

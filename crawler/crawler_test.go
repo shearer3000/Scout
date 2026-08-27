@@ -310,7 +310,7 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 	server := newSampleServer(t, "structured", DefaultUserAgent)
 	defer server.Close()
 
-	result, err := Crawler{ExcludeMedia: true}.Crawl(context.Background(), server.URL)
+	result, err := Crawler{NoMedia: true}.Crawl(context.Background(), server.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -360,7 +360,7 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 		t.Fatalf("ignored /cdn-cgi link was included in crawl results")
 	}
 	if _, ok := byURL[server.URL+"/brochure.pdf"]; ok {
-		t.Fatalf("asset link was included in crawl results while ExcludeMedia is enabled")
+		t.Fatalf("asset link was included in crawl results while NoMedia is enabled")
 	}
 }
 

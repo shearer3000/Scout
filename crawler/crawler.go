@@ -87,11 +87,11 @@ var imageBreakpointSizeThresholdKB = map[int]int64{
 }
 
 type Crawler struct {
-	Client       *http.Client
-	UserAgent    string
-	ExcludeMedia bool
-	Single       bool
-	OnProgress   func(Progress)
+	Client     *http.Client
+	UserAgent  string
+	NoMedia    bool
+	Single     bool
+	OnProgress func(Progress)
 }
 
 type CrawlResult struct {
@@ -750,5 +750,5 @@ func (crawler Crawler) isAssetURL(rawURL string) bool {
 }
 
 func (crawler Crawler) includeMedia() bool {
-	return !crawler.ExcludeMedia
+	return !crawler.NoMedia
 }

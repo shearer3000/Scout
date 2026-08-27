@@ -20,7 +20,7 @@ go run ./cmd https://example.com
 Common media/document URLs (like PDFs and images) are included by default. To exclude them from a crawl:
 
 ```sh
-go run ./cmd --exclude-media https://example.com
+go run ./cmd --no-media https://example.com
 ```
 
 To crawl the provided URL and check only links found on that page (without following links beyond that first level):
@@ -32,13 +32,13 @@ go run ./cmd --single https://example.com/about/
 Bad links are listed by default. To include all discovered links in the report:
 
 ```sh
-go run ./cmd --list-all https://example.com
+go run ./cmd --list https://example.com
 ```
 
 Combinations:
 
 ```sh
-go run ./cmd --exclude-media --list-all https://example.com
+go run ./cmd --no-media --list https://example.com
 ```
 
 
