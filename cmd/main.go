@@ -106,7 +106,7 @@ func progressPercent(progress crawler.Progress) int {
 }
 
 func formatLinkStatusHeader() string {
-	return "====[ link status ]====\nURL\tStatus\tResponse Type\tResponse Time\tResponse Size (bytes)\tSlow\tOversize"
+	return "====[ link status ]====\nURL\tStatus\tResponse Type\tResponse Time\tResponse Size (KB)\tSlow\tOversize"
 }
 
 func formatLinkStatus(link crawler.LinkResult) string {
@@ -114,9 +114,13 @@ func formatLinkStatus(link crawler.LinkResult) string {
 		strconv.Itoa(link.StatusCode) + "\t" +
 		formatResponseType(link.ResponseType) + "\t" +
 		formatResponseTime(link.ResponseTime) + "\t" +
-		strconv.FormatInt(link.ResponseSize, 10) + "\t" +
+		formatResponseSize(link.ResponseSize) + "\t" +
 		strconv.FormatBool(link.Slow) + "\t" +
 		strconv.FormatBool(link.Oversize)
+}
+
+func formatResponseSize(responseSize int64) string {
+	return fmt.Sprintf("%.1f", float64(responseSize)/1024)
 }
 
 func formatResponseType(responseType string) string {

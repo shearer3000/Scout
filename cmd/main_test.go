@@ -10,7 +10,7 @@ import (
 
 func TestFormatLinkStatusHeader(t *testing.T) {
 	got := formatLinkStatusHeader()
-	want := "====[ link status ]====\nURL\tStatus\tResponse Type\tResponse Time\tResponse Size (bytes)\tSlow\tOversize"
+	want := "====[ link status ]====\nURL\tStatus\tResponse Type\tResponse Time\tResponse Size (KB)\tSlow\tOversize"
 	if got != want {
 		t.Fatalf("formatLinkStatusHeader() = %q, want %q", got, want)
 	}
@@ -26,7 +26,7 @@ func TestFormatLinkStatus(t *testing.T) {
 		Slow:         true,
 		Oversize:     true,
 	})
-	want := "https://example.com/missing\t404\ttext/html; charset=utf-8\t1ms\t2048\ttrue\ttrue"
+	want := "https://example.com/missing\t404\ttext/html; charset=utf-8\t1ms\t2.0\ttrue\ttrue"
 	if got != want {
 		t.Fatalf("formatLinkStatus() = %q, want %q", got, want)
 	}
@@ -38,7 +38,7 @@ func TestFormatLinkStatusUsesUnknownResponseType(t *testing.T) {
 		StatusCode:   404,
 		ResponseTime: time.Millisecond,
 	})
-	want := "https://example.com/missing\t404\tunknown\t1ms\t0\tfalse\tfalse"
+	want := "https://example.com/missing\t404\tunknown\t1ms\t0.0\tfalse\tfalse"
 	if got != want {
 		t.Fatalf("formatLinkStatus() = %q, want %q", got, want)
 	}
