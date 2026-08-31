@@ -48,9 +48,13 @@ templ Page(crawls []job.Crawl) {
 					document.getElementById("crawl-modal").close();
 				}
 				document.addEventListener("keydown", function (event) {
-					if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "n") {
+					const modal = document.getElementById("crawl-modal");
+					if (event.ctrlKey && event.key === "Enter") {
 						event.preventDefault();
 						openCrawlModal();
+					} else if (event.key === "Escape" && modal.open) {
+						event.preventDefault();
+						closeCrawlModal();
 					}
 				});
 				document.addEventListener("htmx:beforeSwap", function (event) {
@@ -72,7 +76,7 @@ templ Page(crawls []job.Crawl) {
 				<header class="flex items-center gap-6 px-5 py-5 sm:px-8 lg:col-start-1 lg:row-start-1">
 					<a href="/" class="text-5xl font-bold text-logo sm:text-6xl" aria-label="Scout home">Scout</a>
 					<button type="button" onclick="openCrawlModal()" class="flex items-center gap-3 rounded-md bg-ink px-3 py-2 text-sm font-medium text-paper hover:bg-moss focus:outline-none focus:ring-2 focus:ring-moss focus:ring-offset-2 focus:ring-offset-paper">
-						<span>New crawl</span><kbd class="font-mono text-[10px] opacity-60">Ctrl N</kbd>
+						<span>New crawl</span><kbd class="font-mono text-[10px] opacity-60">Ctrl Enter</kbd>
 					</button>
 				</header>
 				<main id="results" class="min-w-0 px-5 py-8 sm:px-8 lg:col-start-1 lg:row-start-2 lg:px-10 lg:py-10">
@@ -115,8 +119,7 @@ templ CrawlForm() {
 			<span><span class="font-medium">Exclude media and documents</span><span class="mt-1 block text-ink/65">Skip common image, video, audio, and document URLs.</span></span>
 		</label>
 		<div id="form-error" aria-live="polite"></div>
-		<div class="flex justify-end gap-3 pt-1">
-			<button type="button" onclick="closeCrawlModal()" class="rounded-md px-4 py-2.5 text-sm font-medium hover:bg-black/10">Cancel</button>
+		<div class="flex justify-end pt-1">
 			<button type="submit" class="relative min-w-28 rounded-md bg-paper px-5 py-2.5 text-sm font-semibold text-ink hover:bg-ink hover:text-paper focus:outline-none focus:ring-2 focus:ring-paper focus:ring-offset-2 focus:ring-offset-modal disabled:cursor-wait">
 				<span class="submit-label">Start crawl</span>
 				<span class="submit-progress absolute inset-0 hidden items-center justify-center font-mono text-[10px] uppercase">Queuing...</span>
