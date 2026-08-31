@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"path"
@@ -543,7 +544,7 @@ func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, scopeUR
 
 	body, err := io.ReadAll(response.Body)
 	result.StatusCode = response.StatusCode
-	result.ResponseType = response.Header.Get("Content-Type")
+	result.ResponseType = responseMediaType(response)
 	result.ResponseTime = time.Since(start)
 	result.ResponseSize = int64(len(body))
 	setLinkWarningFlags(&result)
@@ -556,7 +557,7 @@ func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, scopeUR
 		return result, nil
 	}
 
-	if result.ResponseType != "" && !strings.Contains(strings.ToLower(result.ResponseType), "text/html") {
+	if result.ResponseType != "" && result.ResponseType != "text/html" {
 		return result, nil
 	}
 
@@ -583,6 +584,15 @@ func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, scopeUR
 	}
 
 	return result, inScopeLinks
+}
+
+func responseMediaType(response *http.Response) string {
+	mediaType, _, err := mime.ParseMediaType(response.Header.Get("Content-Type"))
+	if err != nil {
+		return ""
+	}
+
+	return strings.ToLower(mediaType)
 }
 
 func isInCrawlScope(linkURL *url.URL, scopeURL *url.URL, media bool) bool {

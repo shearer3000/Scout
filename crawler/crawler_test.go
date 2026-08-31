@@ -334,8 +334,8 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 		server.URL + "/missing": 404,
 	}
 	wantResponseTypes := map[string]string{
-		server.URL + "/ok":      "text/html; charset=utf-8",
-		server.URL + "/missing": "text/plain; charset=utf-8",
+		server.URL + "/ok":      "text/html",
+		server.URL + "/missing": "text/plain",
 	}
 	if len(result.Links) != len(wantStatusCodes) {
 		t.Fatalf("len(Links) = %d, want %d", len(result.Links), len(wantStatusCodes))
@@ -368,6 +368,30 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 	}
 	if _, ok := byURL[server.URL+"/brochure.pdf"]; ok {
 		t.Fatalf("asset link was included in crawl results while NoMedia is enabled")
+	}
+}
+
+func TestResponseMediaType(t *testing.T) {
+	tests := []struct {
+		name        string
+		contentType string
+		want        string
+	}{
+		{name: "parameters", contentType: "text/html; charset=utf-8", want: "text/html"},
+		{name: "case", contentType: "IMAGE/PNG", want: "image/png"},
+		{name: "missing", want: ""},
+		{name: "malformed", contentType: "text/html; charset", want: ""},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			response := &http.Response{Header: make(http.Header)}
+			response.Header.Set("Content-Type", test.contentType)
+
+			if got := responseMediaType(response); got != test.want {
+				t.Fatalf("responseMediaType() = %q, want %q", got, test.want)
+			}
+		})
 	}
 }
 
