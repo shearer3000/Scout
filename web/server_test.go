@@ -55,6 +55,9 @@ func TestCreateCrawlReturnsAcceptedTemplFragment(t *testing.T) {
 	if !strings.Contains(response.Body.String(), queue.id) || !strings.Contains(response.Body.String(), "queued") {
 		t.Fatalf("response fragment does not contain queued crawl: %s", response.Body.String())
 	}
+	if !strings.Contains(response.Body.String(), ">"+queue.id[:8]+"</span>") {
+		t.Fatalf("response fragment does not contain abbreviated crawl ID: %s", response.Body.String())
+	}
 
 	stored, exists := jobs.Get(queue.id)
 	if !exists || stored.URL != queue.url || !stored.NoMedia || stored.Status != job.StatusQueued {
@@ -83,23 +86,47 @@ func TestCreateCrawlReturnsHTMXValidationFragment(t *testing.T) {
 }
 
 func TestGetCrawlResultsReturnsSelectedCrawl(t *testing.T) {
+	crawlID := "123e4567-e89b-12d3-a456-426614174000"
 	jobs := job.NewStore()
 	jobs.Create(job.Crawl{
-		ID:     "crawl-1",
+		ID:     crawlID,
 		URL:    "https://example.com/docs",
 		Status: job.StatusRunning,
 	})
 	handler := NewServer(jobs, &recordingEnqueuer{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	response := httptest.NewRecorder()
 
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/crawls/crawl-1/results", nil))
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/crawls/"+crawlID+"/results", nil))
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", response.Code, http.StatusOK)
 	}
 	body := response.Body.String()
-	if !strings.Contains(body, "example.com") || !strings.Contains(body, "Results") || !strings.Contains(body, "Crawling") {
+	if !strings.Contains(body, "example.com") || !strings.Contains(body, "Results") || !strings.Contains(body, "Crawling") || !strings.Contains(body, ">123e4567</span>") {
 		t.Fatalf("result fragment does not describe selected crawl: %s", body)
+	}
+}
+
+func TestClearCrawlsDeletesAllResultsAndReturnsInitialState(t *testing.T) {
+	jobs := job.NewStore()
+	jobs.Create(job.Crawl{ID: "first", URL: "https://example.com/", Status: job.StatusCompleted})
+	jobs.Create(job.Crawl{ID: "second", URL: "https://example.org/", Status: job.StatusFailed})
+	handler := NewServer(jobs, &recordingEnqueuer{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	response := httptest.NewRecorder()
+
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodDelete, "/crawls", nil))
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", response.Code, http.StatusOK, response.Body.String())
+	}
+	if crawls := jobs.List(); len(crawls) != 0 {
+		t.Fatalf("stored crawls = %v, want none", crawls)
+	}
+	body := response.Body.String()
+	for _, want := range []string{"No activity yet.", "No crawl selected", `id="results"`, `hx-swap-oob="innerHTML"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("response does not contain %q: %s", want, body)
+		}
 	}
 }
 

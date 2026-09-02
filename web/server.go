@@ -30,6 +30,7 @@ func NewServer(jobs *job.Store, runner enqueuer, logger *slog.Logger) http.Handl
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", server.index)
 	mux.HandleFunc("POST /crawls", server.createCrawl)
+	mux.HandleFunc("DELETE /crawls", server.clearCrawls)
 	mux.HandleFunc("GET /crawls/{id}", server.getCrawl)
 	mux.HandleFunc("GET /crawls/{id}/results", server.getCrawlResults)
 	return mux
@@ -76,6 +77,11 @@ func (server *Server) createCrawl(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Location", "/crawls/"+url.PathEscape(crawl.ID))
 	server.render(w, r, http.StatusAccepted, views.CreateCrawlResponse(crawl))
+}
+
+func (server *Server) clearCrawls(w http.ResponseWriter, r *http.Request) {
+	server.jobs.Clear()
+	server.render(w, r, http.StatusOK, views.ClearCrawlsResponse())
 }
 
 func (server *Server) getCrawl(w http.ResponseWriter, r *http.Request) {

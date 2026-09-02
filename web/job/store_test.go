@@ -45,3 +45,21 @@ func TestStoreListsNewestCrawlFirst(t *testing.T) {
 		t.Fatalf("List() IDs = %v, want [second first]", []string{crawls[0].ID, crawls[1].ID})
 	}
 }
+
+func TestStoreClearRemovesAllCrawls(t *testing.T) {
+	store := NewStore()
+	store.Create(Crawl{ID: "first"})
+	store.Create(Crawl{ID: "second"})
+
+	store.Clear()
+
+	if crawls := store.List(); len(crawls) != 0 {
+		t.Fatalf("List() = %v, want no crawls", crawls)
+	}
+	if _, exists := store.Get("first"); exists {
+		t.Fatal("Get(first) found a cleared crawl")
+	}
+	if store.Update("second", func(*Crawl) {}) {
+		t.Fatal("Update(second) = true after clear")
+	}
+}

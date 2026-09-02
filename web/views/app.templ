@@ -26,18 +26,22 @@ templ Page(crawls []job.Crawl) {
 			<style type="text/tailwindcss">
 				@theme {
 					--font-mono: "DM Mono", monospace;
-					--color-ink: oklch(14.5% 0 none);
+					--color-ink: var(--color-neutral-600);
 					--color-paper: oklch(98.4% 0.003 247.858);
 					--color-line: #d9ddd5;
-					--color-logo: oklch(52.7% 0.154 150.069);
+					--color-logo: oklch(70.4% 0.14 182.503);
 					--color-modal: #ffffff;
-					--color-moss: oklch(52.7% 0.154 150.069);
+					--color-moss: oklch(70.4% 0.14 182.503);
 					--color-coral: #c5442d;
 				}
 				.htmx-request .submit-label { opacity: 0; }
 				.htmx-request .submit-progress { display: inline-flex; }
-				.activity-item[aria-current="true"] { background: oklch(52.7% 0.154 150.069); }
-				button { outline: none; }
+				.activity-item[aria-current="true"] { background: oklch(70.4% 0.14 182.503); }
+				.results-filter:has(#filter-warnings:checked) .result-row:not([data-warning="true"]) { display: none; }
+				.result-filter:focus-visible + label { outline: 2px solid color-mix(in oklab, var(--color-ink) 25%, transparent); outline-offset: 2px; }
+				#filter-all:checked + label { background: var(--color-moss); color: white; }
+				#filter-warnings:checked + label { background: var(--color-amber-400); color: var(--color-stone-900); }
+				button { cursor: pointer; outline: none; }
 			</style>
 			<script>
 				function openCrawlModal() {
@@ -74,27 +78,33 @@ templ Page(crawls []job.Crawl) {
 		</head>
 		<body class="min-h-screen bg-stone-50 font-sans text-ink antialiased">
 			<div class="grid min-h-screen grid-rows-[auto_auto_1fr] lg:grid-cols-[20rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
-				<header class="px-4 pb-8 pt-6 sm:px-6 lg:col-start-1 lg:row-start-1 lg:px-8 lg:pb-12 lg:pt-8">
-					<a href="/" class="inline-flex items-start gap-2 text-4xl font-bold text-logo" aria-label="Scout home">
-						<span>scout</span>
-						<span class="mt-0.5 rounded-full bg-yellow-300 px-1.5 py-0.5 font-mono text-xs font-medium leading-none text-yellow-950">beta v0.1</span>
+				<header class="px-2 pb-1 pt-2 sm:px-6 sm:pb-4 sm:pt-6 lg:col-start-1 lg:row-start-1 lg:border-r lg:border-line lg:pb-5 lg:pl-4 lg:pr-8 lg:pt-8">
+					<a href="/" class="inline-flex flex-col items-start" aria-label="Scout home">
+						<span class="rounded-full bg-moss px-1.5 py-0.5 font-mono text-xs font-medium leading-none text-ink">beta</span>
+						<span class="text-4xl font-bold leading-none">scout</span>
 					</a>
 				</header>
-				<main id="results" class="min-w-0 px-4 py-8 sm:px-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:px-8 lg:py-10">
+				<main id="results" class="row-start-3 min-w-0 px-4 py-8 sm:px-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:px-8 lg:py-10">
 					if len(crawls) > 0 {
 						@CrawlResults(crawls[0])
 					} else {
 						@ResultsEmptyState()
 					}
 				</main>
-				<aside class="lg:col-start-1 lg:row-start-2">
-					<div class="sticky top-0 px-4 pb-8 sm:px-6 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:px-8">
-						<div class="mb-12 flex justify-start">
-							<button type="button" onclick="openCrawlModal()" class="flex min-w-48 items-center justify-between gap-4 rounded-full bg-stone-200 px-6 py-2.5 text-sm font-medium text-ink shadow-sm hover:bg-stone-300 active:bg-stone-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-moss">
-								<span>New crawl</span><kbd class="font-mono text-xs opacity-60">Ctrl Enter</kbd>
+				<aside class="row-start-2 lg:col-start-1 lg:row-start-2 lg:border-r lg:border-line">
+					<div class="px-2 pb-8 sm:px-6 lg:px-4">
+						<div class="mb-12 space-y-2">
+							<button type="button" onclick="openCrawlModal()" class="group flex w-full items-center gap-3 rounded-lg bg-stone-200 px-3 py-2 text-left text-sm font-medium text-ink hover:bg-stone-300 active:bg-stone-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25">
+								<span class="font-mono text-lg leading-none" aria-hidden="true">+</span>
+								<span>New</span>
+								<span class="ml-auto font-mono text-xs text-ink/40 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">Ctrl+Enter</span>
+							</button>
+							<button type="button" hx-delete="/crawls" hx-target="#crawl-list" hx-swap="innerHTML" class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-ink/70 hover:bg-stone-200 hover:text-coral active:bg-stone-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25">
+								<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M19 6l-1 14c-.1 1-1 2-2 2H8c-1 0-1.9-1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+								<span>Bin</span>
 							</button>
 						</div>
-						<div class="mb-7 flex items-baseline justify-between"><h2 class="text-lg font-semibold">Activity</h2><span class="font-mono text-xs text-ink/40">Recent</span></div>
+						<div class="mb-7"><h2 class="text-lg font-semibold">Recent</h2></div>
 						<div id="crawl-list" class="-mx-2 space-y-1">
 						if len(crawls) == 0 {
 							@EmptyState()
@@ -106,8 +116,8 @@ templ Page(crawls []job.Crawl) {
 					</div>
 				</aside>
 			</div>
-			<dialog id="crawl-modal" onclick="if (event.target === this) closeCrawlModal()" class="m-auto max-h-[calc(100vh-2rem)] min-h-[min(32rem,calc(100vh-2rem))] w-[min(64rem,calc(100%-2rem))] overflow-y-auto rounded-lg bg-modal p-0 text-ink shadow-2xl backdrop:bg-black/35 backdrop:backdrop-blur-sm">
-				<div class="flex items-center justify-between px-6 py-5 sm:px-10 sm:py-7"><h2 class="text-lg font-semibold">New crawl</h2><button type="button" onclick="closeCrawlModal()" aria-label="Close" title="Close" class="rounded bg-stone-100 px-3 py-2 font-mono text-xs font-medium text-ink/60 shadow-sm hover:bg-stone-200 hover:text-ink active:bg-stone-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-moss">Esc</button></div>
+			<dialog id="crawl-modal" onclick="if (event.target === this) closeCrawlModal()" class="m-auto max-h-[calc(100vh-2rem)] min-h-[min(32rem,calc(100vh-2rem))] w-[min(64rem,calc(100%-2rem))] overflow-y-auto rounded-3xl bg-modal p-0 text-ink shadow-2xl backdrop:bg-black/35 backdrop:backdrop-blur-sm">
+				<div class="flex items-center justify-between px-6 py-5 sm:px-10 sm:py-7"><h2 class="text-lg font-semibold">New crawl</h2><button type="button" onclick="closeCrawlModal()" aria-label="Close" title="Close" class="rounded bg-stone-100 px-3 py-2 font-mono text-xs font-medium text-ink/60 shadow-sm active:bg-stone-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25">Esc</button></div>
 				<div class="px-6 pb-8 pt-4 sm:px-10 sm:pb-12 sm:pt-8">@CrawlForm()</div>
 			</dialog>
 		</body>
@@ -120,8 +130,8 @@ templ CrawlForm() {
 			<label for="url" class="mb-2 block text-sm font-medium">Website address</label>
 			<div class="flex flex-col gap-3 min-[30rem]:flex-row">
 				<input id="url" name="url" type="url" required placeholder="https://example.com/" class="min-w-0 flex-1 rounded-md bg-stone-50 px-4 py-3 text-sm text-ink shadow-sm ring-1 ring-inset ring-ink/15 outline-none placeholder:text-ink/40 focus:ring-2 focus:ring-inset focus:ring-moss"/>
-				<button type="submit" class="relative min-w-32 shrink-0 rounded-full bg-stone-200 px-5 py-2.5 text-sm font-semibold text-ink shadow-sm hover:bg-stone-300 active:bg-stone-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-moss disabled:cursor-wait disabled:opacity-60">
-					<span class="submit-label">Start crawl</span>
+				<button type="submit" aria-label="Start crawl" title="Start crawl" class="relative min-w-12 shrink-0 rounded-lg bg-moss px-3 py-2 text-white hover:bg-moss/90 active:bg-moss/80 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 disabled:cursor-wait disabled:opacity-60">
+					<span class="submit-label font-mono text-xl leading-none" aria-hidden="true">→</span>
 					<span class="submit-progress absolute inset-0 hidden items-center justify-center font-mono text-xs">Queuing...</span>
 				</button>
 			</div>
@@ -136,7 +146,7 @@ templ CrawlForm() {
 
 templ ResultsEmptyState() {
 	<div class="grid min-h-[60vh] place-items-center text-center">
-		<div><h1 class="text-xl font-medium">No crawl selected</h1><p class="mt-2 text-sm text-ink/45">Start a crawl or choose one from Activity.</p></div>
+		<div><h1 class="text-xl font-medium">No crawl selected</h1><p class="mt-2 text-sm text-ink/45">Start a crawl or choose a recent crawl.</p></div>
 	</div>
 }
 
@@ -150,16 +160,23 @@ templ CreateCrawlResponse(crawl job.Crawl) {
 	@CrawlRow(crawl)
 }
 
+templ ClearCrawlsResponse() {
+	@EmptyState()
+	<div id="results" hx-swap-oob="innerHTML">
+		@ResultsEmptyState()
+	</div>
+}
+
 templ FormError(message string) {
 	<p class="rounded-md bg-coral/20 px-3 py-2 text-sm text-ink">{ message }</p>
 }
 
 templ CrawlRow(crawl job.Crawl) {
 	<div id={ "crawl-" + crawl.ID } { pollingAttributes(crawl)... }>
-		<button type="button" class="activity-item block w-full rounded-md px-3 py-3 text-left hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-moss" hx-get={ "/crawls/" + url.PathEscape(crawl.ID) + "/results" } hx-target="#results" hx-swap="innerHTML">
+		<button type="button" class="activity-item block w-full rounded-md px-3 py-3 text-left hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25" hx-get={ "/crawls/" + url.PathEscape(crawl.ID) + "/results" } hx-target="#results" hx-swap="innerHTML">
 			<span class="flex items-center justify-between gap-3"><span class="min-w-0 truncate text-sm font-medium">{ displayHost(crawl.URL) }</span><span class={ statusDotClass(crawl.Status) } title={ string(crawl.Status) }></span></span>
 			<span class="mt-1.5 flex items-center justify-between gap-3 font-mono text-xs text-ink/40">
-				<span>{ crawl.CreatedAt.Local().Format("02 Jan, 15:04") }</span>
+				<span class="flex min-w-0 items-center gap-2"><span title={ crawl.ID }>{ shortCrawlID(crawl.ID) }</span><span>{ crawl.CreatedAt.Local().Format("02 Jan, 15:04") }</span></span>
 				if crawl.Status == job.StatusRunning {
 					<span>{ strconv.Itoa(crawl.Progress.Checked) } checked</span>
 				} else {
@@ -171,10 +188,10 @@ templ CrawlRow(crawl job.Crawl) {
 }
 
 templ CrawlResults(crawl job.Crawl) {
-	<section aria-labelledby="results-heading">
+	<section aria-labelledby="results-heading" class="results-filter">
 		<div class="flex flex-col gap-4 pb-6 sm:flex-row sm:items-end sm:justify-between">
 			<div class="min-w-0">
-				<p class="mb-2 font-mono text-xs text-moss">Results</p>
+				<p class="mb-2 flex items-center gap-3 font-mono text-xs text-moss"><span>Results</span><span class="text-ink/40" title={ crawl.ID }>{ shortCrawlID(crawl.ID) }</span></p>
 				<h1 id="results-heading" class="truncate text-2xl font-semibold sm:text-3xl">{ displayHost(crawl.URL) }</h1>
 				<a href={ templpkg.SafeURL(crawl.URL) } target="_blank" rel="noreferrer" class="mt-2 block truncate text-sm text-ink/45 hover:text-moss">{ crawl.URL }</a>
 			</div>
@@ -197,12 +214,20 @@ templ CrawlResults(crawl job.Crawl) {
 }
 
 templ CrawlSummary(crawl job.Crawl) {
-	<dl class="grid grid-cols-2 py-7 sm:grid-cols-4">
-		@Metric("Checked", strconv.Itoa(len(crawl.Result.Links)))
-		@Metric("Warnings", strconv.Itoa(len(crawl.Result.Warnings())))
-		@Metric("Duration", formatDuration(crawl.Result.Duration))
-		@Metric("4xx / 5xx", errorCount(crawl))
-	</dl>
+	<div>
+		<dl class="grid grid-cols-2 py-7 sm:grid-cols-4">
+			@Metric("Checked", strconv.Itoa(len(crawl.Result.Links)))
+			@Metric("Warnings", strconv.Itoa(len(crawl.Result.Warnings())))
+			@Metric("Duration", formatDuration(crawl.Result.Duration))
+			@Metric("4xx / 5xx", errorCount(crawl))
+		</dl>
+		<fieldset class="flex items-center gap-2" aria-label="Filter results">
+			<input id="filter-all" name="result-filter" type="radio" checked class="result-filter sr-only"/>
+			<label for="filter-all" class="cursor-pointer rounded-md border border-moss px-3 py-1.5 font-mono text-xs text-moss hover:bg-moss/10">All</label>
+			<input id="filter-warnings" name="result-filter" type="radio" class="result-filter sr-only"/>
+			<label for="filter-warnings" class="cursor-pointer rounded-md border border-amber-400 px-3 py-1.5 font-mono text-xs text-amber-700 hover:bg-amber-100">Warnings only</label>
+		</fieldset>
+	</div>
 }
 
 templ Metric(label string, value string) {
@@ -215,7 +240,7 @@ templ ResultTable(links []crawler.LinkResult) {
 			<thead><tr class="font-mono text-xs text-ink/40"><th class="pb-3 pr-5 font-normal">Address</th><th class="px-3 pb-3 font-normal">Status</th><th class="px-3 pb-3 font-normal">Type</th><th class="px-3 pb-3 text-right font-normal">Time</th><th class="pb-3 pl-3 text-right font-normal">Size</th></tr></thead>
 			<tbody>
 				for _, link := range links {
-					<tr><td class="max-w-md truncate py-3 pr-5"><a href={ templpkg.SafeURL(link.URL) } target="_blank" rel="noreferrer" class="hover:text-moss">{ link.URL }</a></td><td class="px-3 py-3 font-mono text-xs">{ resultStatus(link) }</td><td class="max-w-32 truncate px-3 py-3 text-ink/50">{ link.ResponseType }</td><td class="px-3 py-3 text-right font-mono text-xs">{ formatDuration(link.ResponseTime) }</td><td class="py-3 pl-3 text-right font-mono text-xs">{ formatSize(link.ResponseSize) }</td></tr>
+					<tr class="result-row" data-warning={ strconv.FormatBool(isWarningResult(link)) }><td class="max-w-md truncate py-3 pr-5"><a href={ templpkg.SafeURL(link.URL) } target="_blank" rel="noreferrer" class="hover:text-moss">{ link.URL }</a></td><td class="px-3 py-3 font-mono text-xs">{ resultStatus(link) }</td><td class="max-w-32 truncate px-3 py-3 text-ink/50">{ link.ResponseType }</td><td class="px-3 py-3 text-right font-mono text-xs">{ formatMilliseconds(link.ResponseTime) }</td><td class="py-3 pl-3 text-right font-mono text-xs">{ formatSize(link.ResponseSize) }</td></tr>
 				}
 			</tbody>
 		</table>
@@ -261,6 +286,13 @@ func displayHost(rawURL string) string {
 	return parsed.Host
 }
 
+func shortCrawlID(id string) string {
+	if len(id) <= 8 {
+		return id
+	}
+	return id[:8]
+}
+
 func progressPercent(crawl job.Crawl) string {
 	total := crawl.Progress.Checked + crawl.Progress.Queued
 	if total == 0 {
@@ -271,6 +303,10 @@ func progressPercent(crawl job.Crawl) string {
 
 func formatDuration(duration time.Duration) string {
 	return fmt.Sprintf("%.1fs", duration.Seconds())
+}
+
+func formatMilliseconds(duration time.Duration) string {
+	return fmt.Sprintf("%dms", duration.Milliseconds())
 }
 
 func formatSize(bytes int64) string {
@@ -288,6 +324,11 @@ func resultStatus(link crawler.LinkResult) string {
 		return "Error"
 	}
 	return strconv.Itoa(link.StatusCode)
+}
+
+func isWarningResult(link crawler.LinkResult) bool {
+	isErrorStatus := link.StatusCode >= 400 && link.StatusCode <= 599
+	return isErrorStatus || link.Slow || link.Oversize
 }
 
 func errorCount(crawl job.Crawl) string {

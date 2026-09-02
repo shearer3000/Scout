@@ -70,6 +70,14 @@ func (store *Store) List() []Crawl {
 	return crawls
 }
 
+func (store *Store) Clear() {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+
+	store.jobs = make(map[string]Crawl)
+	store.order = nil
+}
+
 func (store *Store) Update(id string, update func(*Crawl)) bool {
 	store.mu.Lock()
 	defer store.mu.Unlock()
