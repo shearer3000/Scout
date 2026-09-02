@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"scout/crawler"
 	"scout/web/job"
 
 	"github.com/google/uuid"
@@ -65,10 +66,27 @@ func TestCreateCrawlReturnsAcceptedTemplFragment(t *testing.T) {
 	}
 }
 
-func TestCreateCrawlReturnsHTMXValidationFragment(t *testing.T) {
+func TestCreateCrawlDefaultsToHTTPS(t *testing.T) {
 	queue := &recordingEnqueuer{}
 	handler := NewServer(job.NewStore(), queue, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	request := httptest.NewRequest(http.MethodPost, "/crawls", strings.NewReader("url=example.com"))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	response := httptest.NewRecorder()
+
+	handler.ServeHTTP(response, request)
+
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, want %d; body = %s", response.Code, http.StatusAccepted, response.Body.String())
+	}
+	if queue.url != "https://example.com" || queue.calls != 1 {
+		t.Fatalf("queued request = (%q, %d calls), want HTTPS URL and one call", queue.url, queue.calls)
+	}
+}
+
+func TestCreateCrawlReturnsHTMXValidationFragment(t *testing.T) {
+	queue := &recordingEnqueuer{}
+	handler := NewServer(job.NewStore(), queue, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	request := httptest.NewRequest(http.MethodPost, "/crawls", strings.NewReader("url=ftp%3A%2F%2Fexample.com"))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	response := httptest.NewRecorder()
 
@@ -104,6 +122,51 @@ func TestGetCrawlResultsReturnsSelectedCrawl(t *testing.T) {
 	body := response.Body.String()
 	if !strings.Contains(body, "example.com") || !strings.Contains(body, "Results") || !strings.Contains(body, "Crawling") || !strings.Contains(body, ">123e4567</span>") {
 		t.Fatalf("result fragment does not describe selected crawl: %s", body)
+	}
+}
+
+func TestGetBacklinksReturnsSelectedResultBacklinks(t *testing.T) {
+	crawlID := "123e4567-e89b-12d3-a456-426614174000"
+	result := crawler.CrawlResult{Links: []crawler.LinkResult{
+		{URL: "https://example.com/first"},
+		{URL: "https://example.com/second", Backlinks: []string{"https://example.com/source"}},
+	}}
+	jobs := job.NewStore()
+	jobs.Create(job.Crawl{ID: crawlID, Status: job.StatusCompleted, Result: &result})
+	handler := NewServer(jobs, &recordingEnqueuer{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	response := httptest.NewRecorder()
+
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/crawls/"+crawlID+"/results/1/backlinks", nil))
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", response.Code, http.StatusOK, response.Body.String())
+	}
+	body := response.Body.String()
+	if !strings.Contains(body, `id="backlinks-1"`) || !strings.Contains(body, "https://example.com/source") {
+		t.Fatalf("backlink fragment does not describe selected result: %s", body)
+	}
+}
+
+func TestGetBacklinksRejectsUnavailableResult(t *testing.T) {
+	crawlID := "123e4567-e89b-12d3-a456-426614174000"
+	result := crawler.CrawlResult{Links: []crawler.LinkResult{{URL: "https://example.com/first"}}}
+	jobs := job.NewStore()
+	jobs.Create(job.Crawl{ID: crawlID, Status: job.StatusCompleted, Result: &result})
+	handler := NewServer(jobs, &recordingEnqueuer{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	for _, path := range []string{
+		"/crawls/missing/results/0/backlinks",
+		"/crawls/" + crawlID + "/results/not-a-number/backlinks",
+		"/crawls/" + crawlID + "/results/1/backlinks",
+		"/crawls/" + crawlID + "/results/0/backlinks",
+	} {
+		t.Run(path, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+			if response.Code != http.StatusNotFound {
+				t.Fatalf("status = %d, want %d; body = %s", response.Code, http.StatusNotFound, response.Body.String())
+			}
+		})
 	}
 }
 

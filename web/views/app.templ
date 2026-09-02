@@ -30,14 +30,14 @@ templ Page(crawls []job.Crawl) {
 					--color-paper: oklch(98.4% 0.003 247.858);
 					--color-line: #d9ddd5;
 					--color-logo: oklch(70.4% 0.14 182.503);
-					--color-modal: #ffffff;
+					--color-modal: var(--color-stone-50);
 					--color-moss: oklch(70.4% 0.14 182.503);
 					--color-coral: #c5442d;
 				}
 				.htmx-request .submit-label { opacity: 0; }
 				.htmx-request .submit-progress { display: inline-flex; }
 				.activity-item[aria-current="true"] { background: oklch(70.4% 0.14 182.503); }
-				.results-filter:has(#filter-warnings:checked) .result-row:not([data-warning="true"]) { display: none; }
+				.results-filter:has(#filter-warnings:checked) .result-group:not([data-warning="true"]) { display: none; }
 				.result-filter:focus-visible + label { outline: 2px solid color-mix(in oklab, var(--color-ink) 25%, transparent); outline-offset: 2px; }
 				#filter-all:checked + label { background: var(--color-moss); color: white; }
 				#filter-warnings:checked + label { background: var(--color-amber-400); color: var(--color-stone-900); }
@@ -51,6 +51,18 @@ templ Page(crawls []job.Crawl) {
 				}
 				function closeCrawlModal() {
 					document.getElementById("crawl-modal").close();
+				}
+				function toggleBacklinks(event, row) {
+					if (event.target.closest("a")) return;
+					const backlinks = document.getElementById(row.getAttribute("aria-controls"));
+					const expanded = row.getAttribute("aria-expanded") === "true";
+					row.setAttribute("aria-expanded", String(!expanded));
+					backlinks.classList.toggle("hidden", expanded);
+				}
+				function toggleBacklinksWithKeyboard(event, row) {
+					if (event.key !== "Enter" && event.key !== " ") return;
+					event.preventDefault();
+					row.click();
 				}
 				document.addEventListener("keydown", function (event) {
 					const modal = document.getElementById("crawl-modal");
@@ -95,7 +107,7 @@ templ Page(crawls []job.Crawl) {
 					<div class="px-2 pb-8 sm:px-6 lg:px-4">
 						<div class="mb-12 space-y-2">
 							<button type="button" onclick="openCrawlModal()" class="group flex w-full items-center gap-3 rounded-lg bg-stone-200 px-3 py-2 text-left text-sm font-medium text-ink hover:bg-stone-300 active:bg-stone-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25">
-								<span class="font-mono text-lg leading-none" aria-hidden="true">+</span>
+								<span class="flex size-4 shrink-0 items-center justify-center font-mono text-lg leading-none" aria-hidden="true">+</span>
 								<span>New</span>
 								<span class="ml-auto font-mono text-xs text-ink/40 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">Ctrl+Enter</span>
 							</button>
@@ -116,7 +128,7 @@ templ Page(crawls []job.Crawl) {
 					</div>
 				</aside>
 			</div>
-			<dialog id="crawl-modal" onclick="if (event.target === this) closeCrawlModal()" class="m-auto max-h-[calc(100vh-2rem)] min-h-[min(32rem,calc(100vh-2rem))] w-[min(64rem,calc(100%-2rem))] overflow-y-auto rounded-3xl bg-modal p-0 text-ink shadow-2xl backdrop:bg-black/35 backdrop:backdrop-blur-sm">
+			<dialog id="crawl-modal" onclick="if (event.target === this) closeCrawlModal()" class="m-auto max-h-[calc(100vh-2rem)] min-h-[min(32rem,calc(100vh-2rem))] w-[min(64rem,calc(100%-2rem))] overflow-y-auto rounded-3xl bg-modal p-0 text-ink shadow-2xl backdrop:bg-black/35 backdrop:backdrop-blur-xs">
 				<div class="flex items-center justify-between px-6 py-5 sm:px-10 sm:py-7"><h2 class="text-lg font-semibold">New crawl</h2><button type="button" onclick="closeCrawlModal()" aria-label="Close" title="Close" class="rounded bg-stone-100 px-3 py-2 font-mono text-xs font-medium text-ink/60 shadow-sm active:bg-stone-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25">Esc</button></div>
 				<div class="px-6 pb-8 pt-4 sm:px-10 sm:pb-12 sm:pt-8">@CrawlForm()</div>
 			</dialog>
@@ -129,7 +141,7 @@ templ CrawlForm() {
 		<div>
 			<label for="url" class="mb-2 block text-sm font-medium">Website address</label>
 			<div class="flex flex-col gap-3 min-[30rem]:flex-row">
-				<input id="url" name="url" type="url" required placeholder="https://example.com/" class="min-w-0 flex-1 rounded-md bg-stone-50 px-4 py-3 text-sm text-ink shadow-sm ring-1 ring-inset ring-ink/15 outline-none placeholder:text-ink/40 focus:ring-2 focus:ring-inset focus:ring-moss"/>
+				<input id="url" name="url" type="text" inputmode="url" autocomplete="url" required placeholder="example.com" class="min-w-0 flex-1 rounded-md bg-stone-50 px-4 py-3 text-sm text-ink shadow-sm ring-1 ring-inset ring-ink/15 outline-none placeholder:text-ink/40 focus:ring-2 focus:ring-inset focus:ring-moss"/>
 				<button type="submit" aria-label="Start crawl" title="Start crawl" class="relative min-w-12 shrink-0 rounded-lg bg-moss px-3 py-2 text-white hover:bg-moss/90 active:bg-moss/80 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 disabled:cursor-wait disabled:opacity-60">
 					<span class="submit-label font-mono text-xl leading-none" aria-hidden="true">→</span>
 					<span class="submit-progress absolute inset-0 hidden items-center justify-center font-mono text-xs">Queuing...</span>
@@ -138,7 +150,7 @@ templ CrawlForm() {
 		</div>
 		<label class="flex cursor-pointer items-start gap-3 text-sm">
 			<input name="no_media" type="checkbox" checked class="mt-0.5 size-4 accent-ink"/>
-			<span><span class="font-medium">Exclude media and documents</span><span class="mt-1 block text-ink/65">Skip common image, video, audio, and document URLs.</span></span>
+			<span><span class="font-medium">Exclude media</span><span class="mt-1 block text-ink/65">Skip common image, video, audio, and document URLs.</span></span>
 		</label>
 		<div id="form-error" aria-live="polite"></div>
 	</form>
@@ -174,7 +186,7 @@ templ FormError(message string) {
 templ CrawlRow(crawl job.Crawl) {
 	<div id={ "crawl-" + crawl.ID } { pollingAttributes(crawl)... }>
 		<button type="button" class="activity-item block w-full rounded-md px-3 py-3 text-left hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25" hx-get={ "/crawls/" + url.PathEscape(crawl.ID) + "/results" } hx-target="#results" hx-swap="innerHTML">
-			<span class="flex items-center justify-between gap-3"><span class="min-w-0 truncate text-sm font-medium">{ displayHost(crawl.URL) }</span><span class={ statusDotClass(crawl.Status) } title={ string(crawl.Status) }></span></span>
+			<span class="flex items-center justify-between gap-3"><span class="min-w-0 truncate text-sm font-medium">{ displayHost(crawl.URL) }</span><span class={ statusDotClass(crawl) } title={ string(crawl.Status) }></span></span>
 			<span class="mt-1.5 flex items-center justify-between gap-3 font-mono text-xs text-ink/40">
 				<span class="flex min-w-0 items-center gap-2"><span title={ crawl.ID }>{ shortCrawlID(crawl.ID) }</span><span>{ crawl.CreatedAt.Local().Format("02 Jan, 15:04") }</span></span>
 				if crawl.Status == job.StatusRunning {
@@ -189,13 +201,12 @@ templ CrawlRow(crawl job.Crawl) {
 
 templ CrawlResults(crawl job.Crawl) {
 	<section aria-labelledby="results-heading" class="results-filter">
-		<div class="flex flex-col gap-4 pb-6 sm:flex-row sm:items-end sm:justify-between">
+		<div class="pb-6">
 			<div class="min-w-0">
-				<p class="mb-2 flex items-center gap-3 font-mono text-xs text-moss"><span>Results</span><span class="text-ink/40" title={ crawl.ID }>{ shortCrawlID(crawl.ID) }</span></p>
+				<p class="mb-2 flex items-center gap-3 font-mono text-xs text-moss"><span>Results</span><span class="text-ink/40" title={ crawl.ID }>{ shortCrawlID(crawl.ID) }</span><span class={ resultStatusClass(crawl.Status) }>{ string(crawl.Status) }</span></p>
 				<h1 id="results-heading" class="truncate text-2xl font-semibold sm:text-3xl">{ displayHost(crawl.URL) }</h1>
 				<a href={ templpkg.SafeURL(crawl.URL) } target="_blank" rel="noreferrer" class="mt-2 block truncate text-sm text-ink/45 hover:text-moss">{ crawl.URL }</a>
 			</div>
-			<span class={ resultStatusClass(crawl.Status) }>{ string(crawl.Status) }</span>
 		</div>
 		if crawl.Status == job.StatusQueued || crawl.Status == job.StatusRunning {
 			<div class="py-8" hx-get={ "/crawls/" + url.PathEscape(crawl.ID) + "/results" } hx-trigger="every 1s" hx-target="#results" hx-swap="innerHTML">
@@ -208,18 +219,18 @@ templ CrawlResults(crawl job.Crawl) {
 		}
 		if crawl.Status == job.StatusCompleted && crawl.Result != nil {
 			@CrawlSummary(crawl)
-			@ResultTable(crawl.Result.Links)
+			@ResultTable(crawl.ID, crawl.Result.Links)
 		}
 	</section>
 }
 
 templ CrawlSummary(crawl job.Crawl) {
 	<div>
-		<dl class="grid grid-cols-2 py-7 sm:grid-cols-4">
-			@Metric("Checked", strconv.Itoa(len(crawl.Result.Links)))
-			@Metric("Warnings", strconv.Itoa(len(crawl.Result.Warnings())))
-			@Metric("Duration", formatDuration(crawl.Result.Duration))
-			@Metric("4xx / 5xx", errorCount(crawl))
+		<dl class="grid grid-cols-2 py-4 sm:grid-cols-4">
+			@Metric("Checked", strconv.Itoa(len(crawl.Result.Links)), false)
+			@Metric("Warnings", strconv.Itoa(len(crawl.Result.Warnings())), true)
+			@Metric("Duration", formatDuration(crawl.Result.Duration), false)
+			@Metric("4xx / 5xx", errorCount(crawl), true)
 		</dl>
 		<fieldset class="flex items-center gap-2" aria-label="Filter results">
 			<input id="filter-all" name="result-filter" type="radio" checked class="result-filter sr-only"/>
@@ -230,21 +241,83 @@ templ CrawlSummary(crawl job.Crawl) {
 	</div>
 }
 
-templ Metric(label string, value string) {
-	<div class="py-2 sm:px-5 sm:first:pl-0"><dt class="font-mono text-xs text-ink/40">{ label }</dt><dd class="mt-1 text-2xl font-semibold">{ value }</dd></div>
+templ Metric(label string, value string, warning bool) {
+	<div class="py-1 sm:px-5 sm:first:pl-0"><dt class="font-mono text-xs text-ink/40">{ label }</dt><dd class={ metricValueClass(warning) }>{ value }</dd></div>
 }
 
-templ ResultTable(links []crawler.LinkResult) {
-	<div class="overflow-x-auto pt-8">
+templ ResultTable(crawlID string, links []crawler.LinkResult) {
+	<div class="overflow-x-auto pt-5">
 		<table class="w-full min-w-[42rem] border-collapse text-left text-sm">
 			<thead><tr class="font-mono text-xs text-ink/40"><th class="pb-3 pr-5 font-normal">Address</th><th class="px-3 pb-3 font-normal">Status</th><th class="px-3 pb-3 font-normal">Type</th><th class="px-3 pb-3 text-right font-normal">Time</th><th class="pb-3 pl-3 text-right font-normal">Size</th></tr></thead>
-			<tbody>
-				for _, link := range links {
-					<tr class="result-row" data-warning={ strconv.FormatBool(isWarningResult(link)) }><td class="max-w-md truncate py-3 pr-5"><a href={ templpkg.SafeURL(link.URL) } target="_blank" rel="noreferrer" class="hover:text-moss">{ link.URL }</a></td><td class="px-3 py-3 font-mono text-xs">{ resultStatus(link) }</td><td class="max-w-32 truncate px-3 py-3 text-ink/50">{ link.ResponseType }</td><td class="px-3 py-3 text-right font-mono text-xs">{ formatMilliseconds(link.ResponseTime) }</td><td class="py-3 pl-3 text-right font-mono text-xs">{ formatSize(link.ResponseSize) }</td></tr>
-				}
-			</tbody>
+			for index, link := range links {
+				<tbody class="result-group" data-warning={ strconv.FormatBool(isWarningResult(link)) }>
+					if len(link.Backlinks) > 0 {
+						<tr
+							class="result-row group cursor-pointer bg-moss/[0.06] hover:bg-moss/[0.12] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink/25"
+							role="button"
+							tabindex="0"
+							aria-expanded="false"
+							aria-controls={ backlinksRowID(index) }
+							hx-get={ "/crawls/" + url.PathEscape(crawlID) + "/results/" + strconv.Itoa(index) + "/backlinks" }
+							hx-trigger="click once"
+							hx-target={ "#" + backlinksRowID(index) }
+							hx-swap="outerHTML"
+							onclick="toggleBacklinks(event, this)"
+							onkeydown="toggleBacklinksWithKeyboard(event, this)"
+						>
+							@ResultCells(link, true)
+						</tr>
+						<tr id={ backlinksRowID(index) } class="hidden"><td colspan="5"></td></tr>
+					} else {
+						<tr class="result-row">
+							@ResultCells(link, false)
+						</tr>
+					}
+				</tbody>
+			}
 		</table>
 	</div>
+}
+
+templ ResultCells(link crawler.LinkResult, expandable bool) {
+	<td class="max-w-md py-2 pr-5">
+		<div class="flex min-w-0 items-center gap-2">
+			if expandable {
+				<svg class="size-3 shrink-0 transition-transform group-aria-expanded:rotate-90" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+			}
+			<span class="min-w-0 truncate">{ link.URL }</span>
+			<a href={ templpkg.SafeURL(link.URL) } target="_blank" rel="noreferrer" aria-label={ "Open " + link.URL + " in a new tab" } title="Open in new tab" onclick="event.stopPropagation()" class="shrink-0 rounded p-1 text-ink/45 hover:bg-white/70 hover:text-moss focus-visible:ring-2 focus-visible:ring-ink/25">
+				<svg class="size-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg>
+			</a>
+			if expandable {
+				<span class="shrink-0 font-mono text-[0.6875rem] text-moss">{ strconv.Itoa(len(link.Backlinks)) } refs</span>
+			}
+		</div>
+	</td>
+	<td class="px-3 py-2 font-mono text-xs">{ resultStatus(link) }</td>
+	<td class="max-w-32 truncate px-3 py-2 text-ink/50">{ link.ResponseType }</td>
+	<td class={ resultTimeClass(link.Slow) }>{ formatMilliseconds(link.ResponseTime) }</td>
+	<td class={ resultSizeClass(link.Oversize) }>{ formatSize(link.ResponseSize) }</td>
+}
+
+templ BacklinksRow(index int, backlinks []string) {
+	<tr id={ backlinksRowID(index) } class="bg-moss/[0.035]">
+		<td colspan="5" class="pb-4 pl-5 pr-3 pt-1">
+			<div class="border-l-2 border-moss/35 pl-5">
+				<p class="mb-2 font-mono text-[0.6875rem] text-ink/40">Backlinks</p>
+				<ul class="space-y-1.5">
+					for _, backlink := range backlinks {
+						<li class="flex min-w-0 items-center gap-2">
+							<span class="min-w-0 truncate text-xs text-ink/65">{ backlink }</span>
+							<a href={ templpkg.SafeURL(backlink) } target="_blank" rel="noreferrer" aria-label={ "Open " + backlink + " in a new tab" } title="Open in new tab" class="shrink-0 rounded p-1 text-ink/40 hover:bg-white/70 hover:text-moss focus-visible:ring-2 focus-visible:ring-ink/25">
+								<svg class="size-3.5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg>
+							</a>
+						</li>
+					}
+				</ul>
+			</div>
+		</td>
+	</tr>
 }
 
 func pollingAttributes(crawl job.Crawl) templpkg.Attributes {
@@ -259,12 +332,15 @@ func pollingAttributes(crawl job.Crawl) templpkg.Attributes {
 	}
 }
 
-func statusDotClass(status job.Status) string {
+func statusDotClass(crawl job.Crawl) string {
 	base := "size-2 shrink-0 rounded-full "
-	if status == job.StatusFailed {
+	if crawl.Status == job.StatusFailed {
 		return base + "bg-coral"
 	}
-	if status == job.StatusCompleted {
+	if crawl.Status == job.StatusCompleted && crawl.Result != nil && len(crawl.Result.Warnings()) > 0 {
+		return base + "bg-amber-400"
+	}
+	if crawl.Status == job.StatusCompleted {
 		return base + "bg-ink"
 	}
 	return base + "bg-moss"
@@ -291,6 +367,34 @@ func shortCrawlID(id string) string {
 		return id
 	}
 	return id[:8]
+}
+
+func backlinksRowID(index int) string {
+	return "backlinks-" + strconv.Itoa(index)
+}
+
+func metricValueClass(warning bool) string {
+	class := "mt-1 text-2xl font-semibold"
+	if warning {
+		return class + " text-amber-700"
+	}
+	return class
+}
+
+func resultTimeClass(slow bool) string {
+	class := "px-3 py-2 text-right font-mono text-xs"
+	if slow {
+		return class + " text-amber-700"
+	}
+	return class
+}
+
+func resultSizeClass(oversize bool) string {
+	class := "py-2 pl-3 text-right font-mono text-xs"
+	if oversize {
+		return class + " text-amber-700"
+	}
+	return class
 }
 
 func progressPercent(crawl job.Crawl) string {

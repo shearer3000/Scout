@@ -11,6 +11,18 @@ import (
 	"scout/web/job"
 )
 
+func TestCrawlFormAcceptsSchemeLessAddress(t *testing.T) {
+	var rendered bytes.Buffer
+	if err := CrawlForm().Render(context.Background(), &rendered); err != nil {
+		t.Fatalf("render crawl form: %v", err)
+	}
+
+	body := rendered.String()
+	if !strings.Contains(body, `name="url" type="text" inputmode="url" autocomplete="url"`) {
+		t.Fatalf("crawl form URL input still requires an explicit scheme: %s", body)
+	}
+}
+
 func TestFormatMilliseconds(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -25,6 +37,30 @@ func TestFormatMilliseconds(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			if got := formatMilliseconds(test.duration); got != test.want {
 				t.Fatalf("formatMilliseconds(%s) = %q, want %q", test.duration, got, test.want)
+			}
+		})
+	}
+}
+
+func TestStatusDotClass(t *testing.T) {
+	cleanResult := crawler.CrawlResult{Links: []crawler.LinkResult{{StatusCode: 200}}}
+	warningResult := crawler.CrawlResult{Links: []crawler.LinkResult{{StatusCode: 404}}}
+	tests := []struct {
+		name  string
+		crawl job.Crawl
+		want  string
+	}{
+		{name: "running", crawl: job.Crawl{Status: job.StatusRunning}, want: "bg-moss"},
+		{name: "failed", crawl: job.Crawl{Status: job.StatusFailed}, want: "bg-coral"},
+		{name: "completed without result", crawl: job.Crawl{Status: job.StatusCompleted}, want: "bg-ink"},
+		{name: "completed clean", crawl: job.Crawl{Status: job.StatusCompleted, Result: &cleanResult}, want: "bg-ink"},
+		{name: "completed with warnings", crawl: job.Crawl{Status: job.StatusCompleted, Result: &warningResult}, want: "bg-amber-400"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := statusDotClass(test.crawl); !strings.Contains(got, test.want) {
+				t.Fatalf("statusDotClass(%+v) = %q, want class %q", test.crawl, got, test.want)
 			}
 		})
 	}
@@ -80,6 +116,108 @@ func TestCrawlResultsRendersClientSideWarningFilter(t *testing.T) {
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("rendered results do not contain %q", want)
+		}
+	}
+}
+
+func TestCrawlResultsHighlightsWarningValues(t *testing.T) {
+	result := crawler.CrawlResult{Links: []crawler.LinkResult{
+		{URL: "https://example.com/slow", StatusCode: 200, ResponseTime: 750 * time.Millisecond, ResponseSize: 512, Slow: true},
+		{URL: "https://example.com/large.pdf", StatusCode: 200, ResponseTime: 20 * time.Millisecond, ResponseSize: 30 * 1024 * 1024, Oversize: true},
+	}}
+	crawl := job.Crawl{
+		ID:     "123e4567-e89b-12d3-a456-426614174000",
+		URL:    "https://example.com/",
+		Status: job.StatusCompleted,
+		Result: &result,
+	}
+
+	var output bytes.Buffer
+	if err := CrawlResults(crawl).Render(context.Background(), &output); err != nil {
+		t.Fatalf("Render() error = %v", err)
+	}
+
+	html := output.String()
+	for _, want := range []string{
+		`class="mt-1 text-2xl font-semibold text-amber-700">2</dd>`,
+		`class="mt-1 text-2xl font-semibold text-amber-700">0 / 0</dd>`,
+		`class="px-3 py-2 text-right font-mono text-xs text-amber-700">750ms</td>`,
+		`class="py-2 pl-3 text-right font-mono text-xs text-amber-700">30.0 MB</td>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("rendered results do not contain warning styling %q", want)
+		}
+	}
+	for _, unwanted := range []string{
+		`text-amber-700">512 B</td>`,
+		`text-amber-700">20ms</td>`,
+	} {
+		if strings.Contains(html, unwanted) {
+			t.Errorf("rendered results incorrectly contain warning styling %q", unwanted)
+		}
+	}
+}
+
+func TestCrawlResultsLazilyRendersBacklinkDisclosure(t *testing.T) {
+	result := crawler.CrawlResult{Links: []crawler.LinkResult{
+		{
+			URL:        "https://example.com/target",
+			StatusCode: 200,
+			Backlinks:  []string{"https://example.com/source"},
+		},
+		{URL: "https://example.com/unreferenced", StatusCode: 200},
+	}}
+	crawl := job.Crawl{
+		ID:     "123e4567-e89b-12d3-a456-426614174000",
+		URL:    "https://example.com/",
+		Status: job.StatusCompleted,
+		Result: &result,
+	}
+
+	var output bytes.Buffer
+	if err := CrawlResults(crawl).Render(context.Background(), &output); err != nil {
+		t.Fatalf("Render() error = %v", err)
+	}
+
+	html := output.String()
+	for _, want := range []string{
+		`role="button"`,
+		`aria-expanded="false"`,
+		`aria-controls="backlinks-0"`,
+		`hx-get="/crawls/123e4567-e89b-12d3-a456-426614174000/results/0/backlinks"`,
+		`hx-trigger="click once"`,
+		`id="backlinks-0"`,
+		`>1 refs</span>`,
+		`aria-label="Open https://example.com/target in a new tab"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("rendered results do not contain %q", want)
+		}
+	}
+	if strings.Contains(html, "https://example.com/source") {
+		t.Error("initial result HTML contains backlinks that should be loaded on demand")
+	}
+	if strings.Contains(html, `href="https://example.com/target">https://example.com/target</a>`) {
+		t.Error("result URL text is still rendered as the external link")
+	}
+	if strings.Contains(html, `/results/1/backlinks`) {
+		t.Error("result without backlinks has toggle capability")
+	}
+}
+
+func TestBacklinksRowRendersBacklinkList(t *testing.T) {
+	var output bytes.Buffer
+	if err := BacklinksRow(3, []string{
+		"https://example.com/first",
+		"https://example.com/second",
+	}).Render(context.Background(), &output); err != nil {
+		t.Fatalf("Render() error = %v", err)
+	}
+
+	html := output.String()
+	for _, want := range []string{`id="backlinks-3"`, "Backlinks", "https://example.com/first", "https://example.com/second"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("rendered backlinks do not contain %q", want)
 		}
 	}
 }

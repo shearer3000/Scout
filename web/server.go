@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -33,6 +34,7 @@ func NewServer(jobs *job.Store, runner enqueuer, logger *slog.Logger) http.Handl
 	mux.HandleFunc("DELETE /crawls", server.clearCrawls)
 	mux.HandleFunc("GET /crawls/{id}", server.getCrawl)
 	mux.HandleFunc("GET /crawls/{id}/results", server.getCrawlResults)
+	mux.HandleFunc("GET /crawls/{id}/results/{index}/backlinks", server.getBacklinks)
 	return mux
 }
 
@@ -102,6 +104,28 @@ func (server *Server) getCrawlResults(w http.ResponseWriter, r *http.Request) {
 	server.render(w, r, http.StatusOK, views.CrawlResults(crawl))
 }
 
+func (server *Server) getBacklinks(w http.ResponseWriter, r *http.Request) {
+	crawl, exists := server.jobs.Get(r.PathValue("id"))
+	if !exists || crawl.Result == nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	index, err := strconv.Atoi(r.PathValue("index"))
+	if err != nil || index < 0 || index >= len(crawl.Result.Links) {
+		http.NotFound(w, r)
+		return
+	}
+
+	backlinks := crawl.Result.Links[index].Backlinks
+	if len(backlinks) == 0 {
+		http.NotFound(w, r)
+		return
+	}
+
+	server.render(w, r, http.StatusOK, views.BacklinksRow(index, backlinks))
+}
+
 func (server *Server) validationError(w http.ResponseWriter, r *http.Request, message string) {
 	w.Header().Set("HX-Retarget", "#form-error")
 	w.Header().Set("HX-Reswap", "innerHTML")
@@ -124,7 +148,12 @@ func (server *Server) render(w http.ResponseWriter, r *http.Request, status int,
 }
 
 func normaliseURL(rawURL string) (string, bool) {
-	parsed, err := url.ParseRequestURI(strings.TrimSpace(rawURL))
+	rawURL = strings.TrimSpace(rawURL)
+	if !strings.Contains(rawURL, "://") {
+		rawURL = "https://" + strings.TrimPrefix(rawURL, "//")
+	}
+
+	parsed, err := url.ParseRequestURI(rawURL)
 	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
 		return "", false
 	}
