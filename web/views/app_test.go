@@ -137,14 +137,42 @@ func TestCrawlResultsRendersClientSideWarningFilter(t *testing.T) {
 
 	html := output.String()
 	for _, want := range []string{
-		`id="filter-all"`,
-		`id="filter-warnings"`,
+		`id="filter-all" name="result-filter" type="radio"`,
+		`id="filter-warnings" name="result-filter" type="radio" checked`,
 		`data-warning="false"`,
 		`data-warning="true"`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("rendered results do not contain %q", want)
 		}
+	}
+	if strings.Contains(html, `id="filter-all" name="result-filter" type="radio" checked`) {
+		t.Error("rendered warning results select the All filter")
+	}
+}
+
+func TestCrawlResultsDefaultsToAllFilterWithoutWarnings(t *testing.T) {
+	result := crawler.CrawlResult{Links: []crawler.LinkResult{
+		{URL: "https://example.com/ok", StatusCode: 200},
+	}}
+	crawl := job.Crawl{
+		ID:     "123e4567-e89b-12d3-a456-426614174000",
+		URL:    "https://example.com/",
+		Status: job.StatusCompleted,
+		Result: &result,
+	}
+
+	var output bytes.Buffer
+	if err := CrawlResults(crawl).Render(context.Background(), &output); err != nil {
+		t.Fatalf("Render() error = %v", err)
+	}
+
+	html := output.String()
+	if !strings.Contains(html, `id="filter-all" name="result-filter" type="radio" checked`) {
+		t.Error("rendered clean results do not select the All filter")
+	}
+	if strings.Contains(html, `id="filter-warnings" name="result-filter" type="radio" checked`) {
+		t.Error("rendered clean results select the Warnings only filter")
 	}
 }
 

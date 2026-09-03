@@ -236,9 +236,17 @@ templ CrawlSummary(crawl job.Crawl) {
 			@Metric("4xx / 5xx", errorCount(crawl), true)
 		</dl>
 		<fieldset class="flex items-center gap-2" aria-label="Filter results">
-			<input id="filter-all" name="result-filter" type="radio" checked class="result-filter sr-only"/>
+			if len(crawl.Result.Warnings()) == 0 {
+				<input id="filter-all" name="result-filter" type="radio" checked class="result-filter sr-only"/>
+			} else {
+				<input id="filter-all" name="result-filter" type="radio" class="result-filter sr-only"/>
+			}
 			<label for="filter-all" class="cursor-pointer rounded-md border border-moss px-3 py-1.5 font-mono text-xs text-moss hover:bg-moss hover:text-white">All</label>
-			<input id="filter-warnings" name="result-filter" type="radio" class="result-filter sr-only"/>
+			if len(crawl.Result.Warnings()) > 0 {
+				<input id="filter-warnings" name="result-filter" type="radio" checked class="result-filter sr-only"/>
+			} else {
+				<input id="filter-warnings" name="result-filter" type="radio" class="result-filter sr-only"/>
+			}
 			<label for="filter-warnings" class="cursor-pointer rounded-md border border-amber-400 px-3 py-1.5 font-mono text-xs text-amber-700 hover:bg-amber-400 hover:text-stone-900">Warnings only</label>
 		</fieldset>
 	</div>
