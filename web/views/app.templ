@@ -29,6 +29,7 @@ templ Page(crawls []job.Crawl) {
 					--color-ink: var(--color-neutral-600);
 					--color-paper: oklch(98.4% 0.003 247.858);
 					--color-line: #d9ddd5;
+					--color-activity: oklch(96.8% 0.003 247.858);
 					--color-logo: oklch(70.4% 0.14 182.503);
 					--color-modal: var(--color-stone-50);
 					--color-moss: oklch(70.4% 0.14 182.503);
@@ -36,9 +37,8 @@ templ Page(crawls []job.Crawl) {
 				}
 				.htmx-request .submit-label { opacity: 0; }
 				.htmx-request .submit-progress { display: inline-flex; }
-				.activity-item[aria-current="true"] { background: oklch(70.4% 0.14 182.503); }
+				.activity-item[aria-current="true"] { background: var(--color-stone-200); }
 				.results-filter:has(#filter-warnings:checked) .result-group:not([data-warning="true"]) { display: none; }
-				.result-filter:focus-visible + label { outline: 2px solid color-mix(in oklab, var(--color-ink) 25%, transparent); outline-offset: 2px; }
 				#filter-all:checked + label { background: var(--color-moss); color: white; }
 				#filter-warnings:checked + label { background: var(--color-amber-400); color: var(--color-stone-900); }
 				button { cursor: pointer; outline: none; }
@@ -84,19 +84,22 @@ templ Page(crawls []job.Crawl) {
 					if (event.detail.successful && event.detail.elt.id === "crawl-form") {
 						closeCrawlModal();
 						event.detail.elt.reset();
+					} else if (event.detail.successful && event.detail.elt.classList.contains("activity-item")) {
+						document.querySelectorAll(".activity-item[aria-current]").forEach((item) => item.removeAttribute("aria-current"));
+						event.detail.elt.setAttribute("aria-current", "true");
 					}
 				});
 			</script>
 		</head>
 		<body class="min-h-screen bg-stone-50 font-sans text-ink antialiased">
 			<div class="grid min-h-screen grid-rows-[auto_auto_1fr] lg:grid-cols-[20rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
-				<header class="px-2 pb-1 pt-2 sm:px-6 sm:pb-4 sm:pt-6 lg:col-start-1 lg:row-start-1 lg:border-r lg:border-line lg:pb-5 lg:pl-4 lg:pr-8 lg:pt-8">
+				<header class="px-2 pb-1 pt-1 sm:px-6 sm:pb-4 sm:pt-3 lg:col-start-1 lg:row-start-1 lg:border-r lg:border-line lg:pb-5 lg:pl-4 lg:pr-8 lg:pt-4">
 					<a href="/" class="inline-flex flex-col items-start" aria-label="Scout home">
 						<span class="rounded-full bg-moss px-1.5 py-0.5 font-mono text-xs font-medium leading-none text-ink">beta</span>
 						<span class="text-4xl font-bold leading-none">scout</span>
 					</a>
 				</header>
-				<main id="results" class="row-start-3 min-w-0 px-4 py-8 sm:px-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:px-8 lg:py-10">
+				<main id="results" class="row-start-3 min-w-0 px-4 pb-8 pt-4 sm:px-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:px-8 lg:pb-10 lg:pt-5">
 					if len(crawls) > 0 {
 						@CrawlResults(crawls[0])
 					} else {
@@ -185,7 +188,7 @@ templ FormError(message string) {
 
 templ CrawlRow(crawl job.Crawl) {
 	<div id={ "crawl-" + crawl.ID } { pollingAttributes(crawl)... }>
-		<button type="button" class="activity-item block w-full rounded-md px-3 py-3 text-left hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25" hx-get={ "/crawls/" + url.PathEscape(crawl.ID) + "/results" } hx-target="#results" hx-swap="innerHTML">
+		<button type="button" class="activity-item block w-full rounded-lg bg-activity px-3 py-3 text-left transition-colors duration-150 hover:bg-stone-200 active:bg-stone-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25" hx-get={ "/crawls/" + url.PathEscape(crawl.ID) + "/results" } hx-target="#results" hx-swap="innerHTML">
 			<span class="flex items-center justify-between gap-3"><span class="min-w-0 truncate text-sm font-medium">{ displayHost(crawl.URL) }</span><span class={ statusDotClass(crawl) } title={ string(crawl.Status) }></span></span>
 			<span class="mt-1.5 flex items-center justify-between gap-3 font-mono text-xs text-ink/40">
 				<span class="flex min-w-0 items-center gap-2"><span title={ crawl.ID }>{ shortCrawlID(crawl.ID) }</span><span>{ crawl.CreatedAt.Local().Format("02 Jan, 15:04") }</span></span>
@@ -203,7 +206,7 @@ templ CrawlResults(crawl job.Crawl) {
 	<section aria-labelledby="results-heading" class="results-filter">
 		<div class="pb-6">
 			<div class="min-w-0">
-				<p class="mb-2 flex items-center gap-3 font-mono text-xs text-moss"><span>Results</span><span class="text-ink/40" title={ crawl.ID }>{ shortCrawlID(crawl.ID) }</span><span class={ resultStatusClass(crawl.Status) }>{ string(crawl.Status) }</span></p>
+				<p class="mb-2 grid w-full max-w-xs grid-cols-3 items-center font-mono text-xs text-moss"><span>Results</span><span class="text-center text-ink/40" title={ crawl.ID }>{ shortCrawlID(crawl.ID) }</span><span class={ resultStatusClass(crawl.Status) + " text-right" }>{ string(crawl.Status) }</span></p>
 				<h1 id="results-heading" class="truncate text-2xl font-semibold sm:text-3xl">{ displayHost(crawl.URL) }</h1>
 				<a href={ templpkg.SafeURL(crawl.URL) } target="_blank" rel="noreferrer" class="mt-2 block truncate text-sm text-ink/45 hover:text-moss">{ crawl.URL }</a>
 			</div>
@@ -234,9 +237,9 @@ templ CrawlSummary(crawl job.Crawl) {
 		</dl>
 		<fieldset class="flex items-center gap-2" aria-label="Filter results">
 			<input id="filter-all" name="result-filter" type="radio" checked class="result-filter sr-only"/>
-			<label for="filter-all" class="cursor-pointer rounded-md border border-moss px-3 py-1.5 font-mono text-xs text-moss hover:bg-moss/10">All</label>
+			<label for="filter-all" class="cursor-pointer rounded-md border border-moss px-3 py-1.5 font-mono text-xs text-moss hover:bg-moss hover:text-white">All</label>
 			<input id="filter-warnings" name="result-filter" type="radio" class="result-filter sr-only"/>
-			<label for="filter-warnings" class="cursor-pointer rounded-md border border-amber-400 px-3 py-1.5 font-mono text-xs text-amber-700 hover:bg-amber-100">Warnings only</label>
+			<label for="filter-warnings" class="cursor-pointer rounded-md border border-amber-400 px-3 py-1.5 font-mono text-xs text-amber-700 hover:bg-amber-400 hover:text-stone-900">Warnings only</label>
 		</fieldset>
 	</div>
 }
@@ -290,11 +293,11 @@ templ ResultCells(link crawler.LinkResult, expandable bool) {
 				<svg class="size-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg>
 			</a>
 			if expandable {
-				<span class="shrink-0 font-mono text-[0.6875rem] text-moss">{ strconv.Itoa(len(link.Backlinks)) } refs</span>
+				<span class="shrink-0 font-mono text-xs text-moss">{ strconv.Itoa(len(link.Backlinks)) } refs</span>
 			}
 		</div>
 	</td>
-	<td class="px-3 py-2 font-mono text-xs">{ resultStatus(link) }</td>
+	<td class={ resultStatusValueClass(link) }>{ resultStatus(link) }</td>
 	<td class="max-w-32 truncate px-3 py-2 text-ink/50">{ link.ResponseType }</td>
 	<td class={ resultTimeClass(link.Slow) }>{ formatMilliseconds(link.ResponseTime) }</td>
 	<td class={ resultSizeClass(link.Oversize) }>{ formatSize(link.ResponseSize) }</td>
@@ -304,7 +307,7 @@ templ BacklinksRow(index int, backlinks []string) {
 	<tr id={ backlinksRowID(index) } class="bg-moss/[0.035]">
 		<td colspan="5" class="pb-4 pl-5 pr-3 pt-1">
 			<div class="border-l-2 border-moss/35 pl-5">
-				<p class="mb-2 font-mono text-[0.6875rem] text-ink/40">Backlinks</p>
+				<p class="mb-2 font-mono text-xs text-ink/40">Backlinks</p>
 				<ul class="space-y-1.5">
 					for _, backlink := range backlinks {
 						<li class="flex min-w-0 items-center gap-2">
@@ -341,9 +344,9 @@ func statusDotClass(crawl job.Crawl) string {
 		return base + "bg-amber-400"
 	}
 	if crawl.Status == job.StatusCompleted {
-		return base + "bg-ink"
+		return base + "bg-moss"
 	}
-	return base + "bg-moss"
+	return base + "animate-pulse bg-ink"
 }
 
 func resultStatusClass(status job.Status) string {
@@ -376,6 +379,14 @@ func backlinksRowID(index int) string {
 func metricValueClass(warning bool) string {
 	class := "mt-1 text-2xl font-semibold"
 	if warning {
+		return class + " text-amber-700"
+	}
+	return class
+}
+
+func resultStatusValueClass(link crawler.LinkResult) string {
+	class := "px-3 py-2 font-mono text-xs"
+	if link.Err != nil || link.StatusCode < 200 || link.StatusCode > 299 {
 		return class + " text-amber-700"
 	}
 	return class
@@ -414,6 +425,9 @@ func formatMilliseconds(duration time.Duration) string {
 }
 
 func formatSize(bytes int64) string {
+	if bytes == 0 {
+		return "-"
+	}
 	if bytes < 1024 {
 		return fmt.Sprintf("%d B", bytes)
 	}
@@ -431,8 +445,7 @@ func resultStatus(link crawler.LinkResult) string {
 }
 
 func isWarningResult(link crawler.LinkResult) bool {
-	isErrorStatus := link.StatusCode >= 400 && link.StatusCode <= 599
-	return isErrorStatus || link.Slow || link.Oversize
+	return link.HasWarning()
 }
 
 func errorCount(crawl job.Crawl) string {

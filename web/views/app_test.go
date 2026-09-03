@@ -3,6 +3,7 @@ package views
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -42,25 +43,51 @@ func TestFormatMilliseconds(t *testing.T) {
 	}
 }
 
+func TestFormatSize(t *testing.T) {
+	tests := []struct {
+		name  string
+		bytes int64
+		want  string
+	}{
+		{name: "empty", bytes: 0, want: "-"},
+		{name: "bytes", bytes: 512, want: "512 B"},
+		{name: "kilobytes", bytes: 14 * 1024, want: "14.0 KB"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := formatSize(test.bytes); got != test.want {
+				t.Fatalf("formatSize(%d) = %q, want %q", test.bytes, got, test.want)
+			}
+		})
+	}
+}
+
 func TestStatusDotClass(t *testing.T) {
 	cleanResult := crawler.CrawlResult{Links: []crawler.LinkResult{{StatusCode: 200}}}
 	warningResult := crawler.CrawlResult{Links: []crawler.LinkResult{{StatusCode: 404}}}
 	tests := []struct {
-		name  string
-		crawl job.Crawl
-		want  string
+		name      string
+		crawl     job.Crawl
+		want      string
+		wantPulse bool
 	}{
-		{name: "running", crawl: job.Crawl{Status: job.StatusRunning}, want: "bg-moss"},
+		{name: "queued", crawl: job.Crawl{Status: job.StatusQueued}, want: "bg-ink", wantPulse: true},
+		{name: "running", crawl: job.Crawl{Status: job.StatusRunning}, want: "bg-ink", wantPulse: true},
 		{name: "failed", crawl: job.Crawl{Status: job.StatusFailed}, want: "bg-coral"},
-		{name: "completed without result", crawl: job.Crawl{Status: job.StatusCompleted}, want: "bg-ink"},
-		{name: "completed clean", crawl: job.Crawl{Status: job.StatusCompleted, Result: &cleanResult}, want: "bg-ink"},
+		{name: "completed without result", crawl: job.Crawl{Status: job.StatusCompleted}, want: "bg-moss"},
+		{name: "completed clean", crawl: job.Crawl{Status: job.StatusCompleted, Result: &cleanResult}, want: "bg-moss"},
 		{name: "completed with warnings", crawl: job.Crawl{Status: job.StatusCompleted, Result: &warningResult}, want: "bg-amber-400"},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := statusDotClass(test.crawl); !strings.Contains(got, test.want) {
+			got := statusDotClass(test.crawl)
+			if !strings.Contains(got, test.want) {
 				t.Fatalf("statusDotClass(%+v) = %q, want class %q", test.crawl, got, test.want)
+			}
+			if gotPulse := strings.Contains(got, "animate-pulse"); gotPulse != test.wantPulse {
+				t.Fatalf("statusDotClass(%+v) pulse = %t, want %t", test.crawl, gotPulse, test.wantPulse)
 			}
 		})
 	}
@@ -73,10 +100,11 @@ func TestIsWarningResult(t *testing.T) {
 		want bool
 	}{
 		{name: "success", link: crawler.LinkResult{StatusCode: 200}},
-		{name: "redirect", link: crawler.LinkResult{StatusCode: 301}},
+		{name: "redirect", link: crawler.LinkResult{StatusCode: 301}, want: true},
 		{name: "client error", link: crawler.LinkResult{StatusCode: 404}, want: true},
 		{name: "server error", link: crawler.LinkResult{StatusCode: 503}, want: true},
-		{name: "outside HTTP status range", link: crawler.LinkResult{StatusCode: 600}},
+		{name: "outside HTTP status range", link: crawler.LinkResult{StatusCode: 600}, want: true},
+		{name: "request error", link: crawler.LinkResult{Err: errors.New("request failed")}, want: true},
 		{name: "slow", link: crawler.LinkResult{StatusCode: 200, Slow: true}, want: true},
 		{name: "oversize", link: crawler.LinkResult{StatusCode: 200, Oversize: true}, want: true},
 	}
@@ -154,6 +182,43 @@ func TestCrawlResultsHighlightsWarningValues(t *testing.T) {
 	} {
 		if strings.Contains(html, unwanted) {
 			t.Errorf("rendered results incorrectly contain warning styling %q", unwanted)
+		}
+	}
+}
+
+func TestCrawlResultsHighlightsNonSuccessStatuses(t *testing.T) {
+	result := crawler.CrawlResult{Links: []crawler.LinkResult{
+		{URL: "https://example.com/ok", StatusCode: 200},
+		{URL: "https://example.com/slow", StatusCode: 200, Slow: true},
+		{URL: "https://example.com/large", StatusCode: 200, Oversize: true},
+		{URL: "https://example.com/redirect", StatusCode: 301},
+		{URL: "https://example.com/missing", StatusCode: 404},
+		{URL: "https://example.com/error", Err: errors.New("request failed")},
+	}}
+	crawl := job.Crawl{
+		ID:     "123e4567-e89b-12d3-a456-426614174000",
+		URL:    "https://example.com/",
+		Status: job.StatusCompleted,
+		Result: &result,
+	}
+
+	var output bytes.Buffer
+	if err := CrawlResults(crawl).Render(context.Background(), &output); err != nil {
+		t.Fatalf("Render() error = %v", err)
+	}
+
+	html := output.String()
+	neutralStatus := `class="px-3 py-2 font-mono text-xs">200</td>`
+	if got := strings.Count(html, neutralStatus); got != 3 {
+		t.Errorf("rendered results contain %d neutral 200 statuses, want 3", got)
+	}
+	for _, want := range []string{
+		`class="px-3 py-2 font-mono text-xs text-amber-700">301</td>`,
+		`class="px-3 py-2 font-mono text-xs text-amber-700">404</td>`,
+		`class="px-3 py-2 font-mono text-xs text-amber-700">Error</td>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("rendered results do not contain warning status styling %q", want)
 		}
 	}
 }
