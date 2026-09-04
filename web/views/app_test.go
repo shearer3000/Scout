@@ -67,13 +67,12 @@ func TestStatusDotClass(t *testing.T) {
 	cleanResult := crawler.CrawlResult{Links: []crawler.LinkResult{{StatusCode: 200}}}
 	warningResult := crawler.CrawlResult{Links: []crawler.LinkResult{{StatusCode: 404}}}
 	tests := []struct {
-		name      string
-		crawl     job.Crawl
-		want      string
-		wantPulse bool
+		name  string
+		crawl job.Crawl
+		want  string
 	}{
-		{name: "queued", crawl: job.Crawl{Status: job.StatusQueued}, want: "bg-ink", wantPulse: true},
-		{name: "running", crawl: job.Crawl{Status: job.StatusRunning}, want: "bg-ink", wantPulse: true},
+		{name: "queued", crawl: job.Crawl{Status: job.StatusQueued}, want: "bg-ink"},
+		{name: "running", crawl: job.Crawl{Status: job.StatusRunning}, want: "bg-ink"},
 		{name: "failed", crawl: job.Crawl{Status: job.StatusFailed}, want: "bg-coral"},
 		{name: "completed without result", crawl: job.Crawl{Status: job.StatusCompleted}, want: "bg-moss"},
 		{name: "completed clean", crawl: job.Crawl{Status: job.StatusCompleted, Result: &cleanResult}, want: "bg-moss"},
@@ -86,8 +85,25 @@ func TestStatusDotClass(t *testing.T) {
 			if !strings.Contains(got, test.want) {
 				t.Fatalf("statusDotClass(%+v) = %q, want class %q", test.crawl, got, test.want)
 			}
-			if gotPulse := strings.Contains(got, "animate-pulse"); gotPulse != test.wantPulse {
-				t.Fatalf("statusDotClass(%+v) pulse = %t, want %t", test.crawl, gotPulse, test.wantPulse)
+			if strings.Contains(got, "animate-") {
+				t.Fatalf("statusDotClass(%+v) = %q, want a static terminal-state dot", test.crawl, got)
+			}
+		})
+	}
+}
+
+func TestCrawlRowUsesPingForActiveCrawl(t *testing.T) {
+	for _, status := range []job.Status{job.StatusQueued, job.StatusRunning} {
+		t.Run(string(status), func(t *testing.T) {
+			var rendered bytes.Buffer
+			crawl := job.Crawl{ID: "crawl-1", URL: "https://example.com", Status: status}
+			if err := CrawlRow(crawl).Render(context.Background(), &rendered); err != nil {
+				t.Fatalf("render crawl row: %v", err)
+			}
+
+			body := rendered.String()
+			if !strings.Contains(body, `class="relative flex size-2 shrink-0"`) || !strings.Contains(body, "animate-ping rounded-full bg-led") || !strings.Contains(body, "relative inline-flex size-2 rounded-full bg-led") {
+				t.Fatalf("active crawl row does not contain the ping indicator: %s", body)
 			}
 		})
 	}

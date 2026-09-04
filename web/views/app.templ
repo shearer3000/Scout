@@ -33,6 +33,7 @@ templ Page(crawls []job.Crawl) {
 					--color-logo: oklch(70.4% 0.14 182.503);
 					--color-modal: var(--color-stone-50);
 					--color-moss: oklch(70.4% 0.14 182.503);
+					--color-led: #39ff14;
 					--color-coral: #c5442d;
 				}
 				.htmx-request .submit-label { opacity: 0; }
@@ -94,9 +95,9 @@ templ Page(crawls []job.Crawl) {
 		<body class="min-h-screen bg-stone-50 font-sans text-ink antialiased">
 			<div class="grid min-h-screen grid-rows-[auto_auto_1fr] lg:grid-cols-[20rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
 				<header class="px-2 pb-1 pt-1 sm:px-6 sm:pb-4 sm:pt-3 lg:col-start-1 lg:row-start-1 lg:border-r lg:border-line lg:pb-5 lg:pl-4 lg:pr-8 lg:pt-4">
-					<a href="/" class="inline-flex flex-col items-start" aria-label="Scout home">
-						<span class="rounded-full bg-moss px-1.5 py-0.5 font-mono text-xs font-medium leading-none text-ink">beta</span>
+					<a href="/" class="inline-flex items-start gap-2" aria-label="Scout home">
 						<span class="text-4xl font-bold leading-none">scout</span>
+						<span class="mt-0.5 rounded-full bg-moss px-1.5 py-0.5 font-mono text-xs font-medium leading-none text-ink">beta</span>
 					</a>
 				</header>
 				<main id="results" class="row-start-3 min-w-0 px-4 pb-8 pt-4 sm:px-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:px-8 lg:pb-10 lg:pt-5">
@@ -112,7 +113,7 @@ templ Page(crawls []job.Crawl) {
 							<button type="button" onclick="openCrawlModal()" class="group flex w-full items-center gap-3 rounded-lg bg-stone-200 px-3 py-2 text-left text-sm font-medium text-ink hover:bg-stone-300 active:bg-stone-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25">
 								<span class="flex size-4 shrink-0 items-center justify-center font-mono text-lg leading-none" aria-hidden="true">+</span>
 								<span>New</span>
-								<span class="ml-auto font-mono text-xs text-ink/40 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">Ctrl+Enter</span>
+								<span class="ml-auto font-mono text-xs text-ink/40 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">ctrl+enter</span>
 							</button>
 							<button type="button" hx-delete="/crawls" hx-target="#crawl-list" hx-swap="innerHTML" class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-ink/70 hover:bg-stone-200 hover:text-coral active:bg-stone-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25">
 								<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M19 6l-1 14c-.1 1-1 2-2 2H8c-1 0-1.9-1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
@@ -131,7 +132,7 @@ templ Page(crawls []job.Crawl) {
 					</div>
 				</aside>
 			</div>
-			<dialog id="crawl-modal" onclick="if (event.target === this) closeCrawlModal()" class="m-auto max-h-[calc(100vh-2rem)] min-h-[min(32rem,calc(100vh-2rem))] w-[min(64rem,calc(100%-2rem))] overflow-y-auto rounded-3xl bg-modal p-0 text-ink shadow-2xl backdrop:bg-black/35 backdrop:backdrop-blur-xs">
+			<dialog id="crawl-modal" onclick="if (event.target === this) closeCrawlModal()" class="m-auto max-h-[calc(100vh-2rem)] min-h-[min(32rem,calc(100vh-2rem))] w-[min(64rem,calc(100%-2rem))] overflow-y-auto rounded-3xl bg-modal p-0 text-ink shadow-2xl backdrop:bg-black/35 backdrop:backdrop-blur-[2px]">
 				<div class="flex items-center justify-between px-6 py-5 sm:px-10 sm:py-7"><h2 class="text-lg font-semibold">New crawl</h2><button type="button" onclick="closeCrawlModal()" aria-label="Close" title="Close" class="rounded bg-stone-100 px-3 py-2 font-mono text-xs font-medium text-ink/60 shadow-sm active:bg-stone-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25">Esc</button></div>
 				<div class="px-6 pb-8 pt-4 sm:px-10 sm:pb-12 sm:pt-8">@CrawlForm()</div>
 			</dialog>
@@ -189,7 +190,17 @@ templ FormError(message string) {
 templ CrawlRow(crawl job.Crawl) {
 	<div id={ "crawl-" + crawl.ID } { pollingAttributes(crawl)... }>
 		<button type="button" class="activity-item block w-full rounded-lg bg-activity px-3 py-3 text-left transition-colors duration-150 hover:bg-stone-200 active:bg-stone-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25" hx-get={ "/crawls/" + url.PathEscape(crawl.ID) + "/results" } hx-target="#results" hx-swap="innerHTML">
-			<span class="flex items-center justify-between gap-3"><span class="min-w-0 truncate text-sm font-medium">{ displayHost(crawl.URL) }</span><span class={ statusDotClass(crawl) } title={ string(crawl.Status) }></span></span>
+			<span class="flex items-center justify-between gap-3">
+				<span class="min-w-0 truncate text-sm font-medium">{ displayHost(crawl.URL) }</span>
+				if crawl.Status == job.StatusQueued || crawl.Status == job.StatusRunning {
+					<span class="relative flex size-2 shrink-0" title={ string(crawl.Status) }>
+						<span class="absolute inline-flex size-full animate-ping rounded-full bg-led opacity-75"></span>
+						<span class="relative inline-flex size-2 rounded-full bg-led"></span>
+					</span>
+				} else {
+					<span class={ statusDotClass(crawl) } title={ string(crawl.Status) }></span>
+				}
+			</span>
 			<span class="mt-1.5 flex items-center justify-between gap-3 font-mono text-xs text-ink/40">
 				<span class="flex min-w-0 items-center gap-2"><span title={ crawl.ID }>{ shortCrawlID(crawl.ID) }</span><span>{ crawl.CreatedAt.Local().Format("02 Jan, 15:04") }</span></span>
 				if crawl.Status == job.StatusRunning {
@@ -354,7 +365,7 @@ func statusDotClass(crawl job.Crawl) string {
 	if crawl.Status == job.StatusCompleted {
 		return base + "bg-moss"
 	}
-	return base + "animate-pulse bg-ink"
+	return base + "bg-ink"
 }
 
 func resultStatusClass(status job.Status) string {
