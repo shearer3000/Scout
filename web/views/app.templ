@@ -22,7 +22,7 @@ templ Page(crawls []job.Crawl) {
 			<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
 			<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
 			<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-			<script src="https://unpkg.com/htmx.org@2.0.8"></script>
+			<script src="https://unpkg.com/htmx.org@4.0.0/dist/htmx.min.js"></script>
 			<style type="text/tailwindcss">
 				@theme {
 					--font-mono: "DM Mono", monospace;
@@ -81,19 +81,15 @@ templ Page(crawls []job.Crawl) {
 						closeCrawlModal();
 					}
 				});
-				document.addEventListener("htmx:beforeSwap", function (event) {
-					if (event.detail.xhr.status === 422) {
-						event.detail.shouldSwap = true;
-						event.detail.isError = false;
-					}
-				});
-				document.addEventListener("htmx:afterRequest", function (event) {
-					if (event.detail.successful && event.detail.elt.id === "crawl-form") {
+				document.addEventListener("htmx:after:request", function (event) {
+					const context = event.detail.ctx;
+					const source = context.sourceElement;
+					if (context.response.raw.ok && source.id === "crawl-form") {
 						closeCrawlModal();
-						event.detail.elt.reset();
-					} else if (event.detail.successful && event.detail.elt.classList.contains("activity-item")) {
+						source.reset();
+					} else if (context.response.raw.ok && source.classList.contains("activity-item")) {
 						document.querySelectorAll(".activity-item[aria-current]").forEach((item) => item.removeAttribute("aria-current"));
-						event.detail.elt.setAttribute("aria-current", "true");
+						source.setAttribute("aria-current", "true");
 					}
 				});
 			</script>
@@ -147,7 +143,7 @@ templ Page(crawls []job.Crawl) {
 }
 
 templ CrawlForm() {
-	<form id="crawl-form" hx-post="/crawls" hx-target="#crawl-list" hx-swap="afterbegin" hx-disabled-elt="find button" class="space-y-7">
+	<form id="crawl-form" hx-post="/crawls" hx-target="#crawl-list" hx-swap="afterbegin" hx-disable="find button" class="space-y-7">
 		<div>
 			<label for="url" class="mb-2 block text-sm font-medium">Website address</label>
 			<div class="flex flex-col gap-3 min-[30rem]:flex-row">
@@ -219,7 +215,7 @@ templ CrawlRow(crawl job.Crawl) {
 			</span>
 		</button>
 		if crawl.Status == job.StatusCompleted {
-			<button type="button" aria-label="Replay crawl" title="Replay crawl" class="absolute bottom-1.5 right-1.5 grid size-8 place-items-center rounded-md text-ink/45 hover:bg-stone-300 hover:text-ink active:bg-stone-400 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 disabled:cursor-wait disabled:opacity-50" hx-post={ "/crawls/" + url.PathEscape(crawl.ID) + "/replay" } hx-target="#crawl-list" hx-swap="afterbegin" hx-disabled-elt="this">
+			<button type="button" aria-label="Replay crawl" title="Replay crawl" class="absolute bottom-1.5 right-1.5 grid size-8 place-items-center rounded-md text-ink/45 hover:bg-stone-300 hover:text-ink active:bg-stone-400 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 disabled:cursor-wait disabled:opacity-50" hx-post={ "/crawls/" + url.PathEscape(crawl.ID) + "/replay" } hx-target="#crawl-list" hx-swap="afterbegin" hx-disable="this">
 				<svg class="size-3.5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-15 6.7L3 16"></path><path d="M8 16H3v5"></path></svg>
 			</button>
 		}

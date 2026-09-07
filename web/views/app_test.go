@@ -124,7 +124,7 @@ func TestCrawlRowRendersReplayControlOnlyWhenCompleted(t *testing.T) {
 				t.Fatalf("status %q replay control = %t, want %t: %s", status, hasReplay, status == job.StatusCompleted, body)
 			}
 			if status == job.StatusCompleted {
-				for _, want := range []string{`hx-post="/crawls/crawl-1/replay"`, `hx-target="#crawl-list"`, `hx-swap="afterbegin"`, `hx-disabled-elt="this"`} {
+				for _, want := range []string{`hx-post="/crawls/crawl-1/replay"`, `hx-target="#crawl-list"`, `hx-swap="afterbegin"`, `hx-disable="this"`} {
 					if !strings.Contains(body, want) {
 						t.Errorf("completed crawl replay control does not contain %q: %s", want, body)
 					}
@@ -415,5 +415,30 @@ func TestPageRendersNewCrawlShortcut(t *testing.T) {
 	}
 	if strings.Contains(html, "ctrl+enter") {
 		t.Error("rendered page still contains the old Ctrl+Enter shortcut")
+	}
+}
+
+func TestPageUsesHTMX4(t *testing.T) {
+	var output bytes.Buffer
+	if err := Page(nil).Render(context.Background(), &output); err != nil {
+		t.Fatalf("Render() error = %v", err)
+	}
+
+	html := output.String()
+	for _, want := range []string{
+		`https://unpkg.com/htmx.org@4.0.0/dist/htmx.min.js`,
+		`htmx:after:request`,
+		`event.detail.ctx`,
+		`context.response.raw.ok`,
+		`hx-disable="find button"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("rendered page does not contain %q", want)
+		}
+	}
+	for _, obsolete := range []string{"htmx:beforeSwap", "htmx:afterRequest", "event.detail.xhr", "hx-disabled-elt"} {
+		if strings.Contains(html, obsolete) {
+			t.Errorf("rendered page still contains obsolete htmx 2 API %q", obsolete)
+		}
 	}
 }
