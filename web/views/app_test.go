@@ -178,8 +178,8 @@ func TestCrawlResultsRendersClientSideWarningFilter(t *testing.T) {
 
 	html := output.String()
 	for _, want := range []string{
-		`id="filter-all" name="result-filter" type="radio"`,
-		`id="filter-warnings" name="result-filter" type="radio" checked`,
+		`id="filter-all-123e4567-e89b-12d3-a456-426614174000" name="result-filter-123e4567-e89b-12d3-a456-426614174000" type="radio"`,
+		`id="filter-warnings-123e4567-e89b-12d3-a456-426614174000" name="result-filter-123e4567-e89b-12d3-a456-426614174000" type="radio" checked`,
 		`data-warning="false"`,
 		`data-warning="true"`,
 	} {
@@ -187,7 +187,7 @@ func TestCrawlResultsRendersClientSideWarningFilter(t *testing.T) {
 			t.Errorf("rendered results do not contain %q", want)
 		}
 	}
-	if strings.Contains(html, `id="filter-all" name="result-filter" type="radio" checked`) {
+	if strings.Contains(html, `id="filter-all-123e4567-e89b-12d3-a456-426614174000" name="result-filter-123e4567-e89b-12d3-a456-426614174000" type="radio" checked`) {
 		t.Error("rendered warning results select the All filter")
 	}
 }
@@ -209,11 +209,30 @@ func TestCrawlResultsDefaultsToAllFilterWithoutWarnings(t *testing.T) {
 	}
 
 	html := output.String()
-	if !strings.Contains(html, `id="filter-all" name="result-filter" type="radio" checked`) {
+	if !strings.Contains(html, `id="filter-all-123e4567-e89b-12d3-a456-426614174000" name="result-filter-123e4567-e89b-12d3-a456-426614174000" type="radio" checked`) {
 		t.Error("rendered clean results do not select the All filter")
 	}
-	if strings.Contains(html, `id="filter-warnings" name="result-filter" type="radio" checked`) {
+	if strings.Contains(html, `id="filter-warnings-123e4567-e89b-12d3-a456-426614174000" name="result-filter-123e4567-e89b-12d3-a456-426614174000" type="radio" checked`) {
 		t.Error("rendered clean results select the Warnings only filter")
+	}
+}
+
+func TestCrawlResultsUsesCrawlSpecificFilterIdentity(t *testing.T) {
+	result := crawler.CrawlResult{Links: []crawler.LinkResult{{URL: "https://example.com", StatusCode: 200}}}
+
+	for _, crawlID := range []string{"crawl-clean", "crawl-warning"} {
+		var output bytes.Buffer
+		crawl := job.Crawl{ID: crawlID, URL: "https://example.com/", Status: job.StatusCompleted, Result: &result}
+		if err := CrawlResults(crawl).Render(context.Background(), &output); err != nil {
+			t.Fatalf("Render() error = %v", err)
+		}
+
+		html := output.String()
+		for _, want := range []string{`id="filter-all-` + crawlID + `"`, `id="filter-warnings-` + crawlID + `"`, `name="result-filter-` + crawlID + `"`} {
+			if !strings.Contains(html, want) {
+				t.Errorf("rendered crawl %q does not contain %q", crawlID, want)
+			}
+		}
 	}
 }
 

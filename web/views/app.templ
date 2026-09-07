@@ -39,9 +39,9 @@ templ Page(crawls []job.Crawl) {
 				.htmx-request .submit-label { opacity: 0; }
 				.htmx-request .submit-progress { display: inline-flex; }
 				.activity-item[aria-current="true"] { background: var(--color-stone-200); }
-				.results-filter:has(#filter-warnings:checked) .result-group:not([data-warning="true"]) { display: none; }
-				#filter-all:checked + label { background: var(--color-moss); color: white; }
-				#filter-warnings:checked + label { background: var(--color-amber-400); color: var(--color-stone-900); }
+				.results-filter:has(.filter-warnings:checked) .result-group:not([data-warning="true"]) { display: none; }
+				.filter-all:checked + label { background: var(--color-moss); color: white; }
+				.filter-warnings:checked + label { background: var(--color-amber-400); color: var(--color-stone-900); }
 				button { cursor: pointer; outline: none; }
 			</style>
 			<script>
@@ -258,17 +258,17 @@ templ CrawlSummary(crawl job.Crawl) {
 		<div class="flex flex-col gap-3 sm:flex-row sm:items-center">
 			<fieldset class="flex items-center gap-2" aria-label="Filter results">
 				if len(crawl.Result.Warnings()) == 0 {
-					<input id="filter-all" name="result-filter" type="radio" checked class="result-filter sr-only"/>
+					<input id={ "filter-all-" + crawl.ID } name={ "result-filter-" + crawl.ID } type="radio" checked class="filter-all result-filter sr-only"/>
 				} else {
-					<input id="filter-all" name="result-filter" type="radio" class="result-filter sr-only"/>
+					<input id={ "filter-all-" + crawl.ID } name={ "result-filter-" + crawl.ID } type="radio" class="filter-all result-filter sr-only"/>
 				}
-				<label for="filter-all" class="cursor-pointer rounded-md border border-moss px-3 py-1.5 font-mono text-xs text-moss hover:bg-moss hover:text-white">All</label>
+				<label for={ "filter-all-" + crawl.ID } class="cursor-pointer rounded-md border border-moss px-3 py-1.5 font-mono text-xs text-moss hover:bg-moss hover:text-white">All</label>
 				if len(crawl.Result.Warnings()) > 0 {
-					<input id="filter-warnings" name="result-filter" type="radio" checked class="result-filter sr-only"/>
+					<input id={ "filter-warnings-" + crawl.ID } name={ "result-filter-" + crawl.ID } type="radio" checked class="filter-warnings result-filter sr-only"/>
 				} else {
-					<input id="filter-warnings" name="result-filter" type="radio" class="result-filter sr-only"/>
+					<input id={ "filter-warnings-" + crawl.ID } name={ "result-filter-" + crawl.ID } type="radio" class="filter-warnings result-filter sr-only"/>
 				}
-				<label for="filter-warnings" class="cursor-pointer rounded-md border border-amber-400 px-3 py-1.5 font-mono text-xs text-amber-700 hover:bg-amber-400 hover:text-stone-900">Warnings only</label>
+				<label for={ "filter-warnings-" + crawl.ID } class="cursor-pointer rounded-md border border-amber-400 px-3 py-1.5 font-mono text-xs text-amber-700 hover:bg-amber-400 hover:text-stone-900">Warnings only</label>
 			</fieldset>
 			<div class="relative w-full sm:w-64">
 				<svg class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink/40" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
