@@ -400,3 +400,20 @@ func TestPageRendersBinControl(t *testing.T) {
 		t.Error("rendered Bin control contains a confirmation dialog")
 	}
 }
+
+func TestPageRendersNewCrawlShortcut(t *testing.T) {
+	var output bytes.Buffer
+	if err := Page(nil).Render(context.Background(), &output); err != nil {
+		t.Fatalf("Render() error = %v", err)
+	}
+
+	html := output.String()
+	for _, want := range []string{`event.ctrlKey && event.key.toLowerCase() === "k"`, `<kbd class="ml-auto rounded bg-transparent`, `text-ink/60 opacity-0`, `group-hover:opacity-100`, `>Ctrl+K</kbd>`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("rendered page does not contain %q", want)
+		}
+	}
+	if strings.Contains(html, "ctrl+enter") {
+		t.Error("rendered page still contains the old Ctrl+Enter shortcut")
+	}
+}
