@@ -192,6 +192,34 @@ func TestCrawlResultsDefaultsToAllFilterWithoutWarnings(t *testing.T) {
 	}
 }
 
+func TestCrawlResultsRendersClientSideAddressFilter(t *testing.T) {
+	result := crawler.CrawlResult{Links: []crawler.LinkResult{
+		{URL: "https://example.com/products/widget", StatusCode: 200},
+	}}
+	crawl := job.Crawl{
+		ID:     "123e4567-e89b-12d3-a456-426614174000",
+		URL:    "https://example.com/",
+		Status: job.StatusCompleted,
+		Result: &result,
+	}
+
+	var output bytes.Buffer
+	if err := CrawlResults(crawl).Render(context.Background(), &output); err != nil {
+		t.Fatalf("Render() error = %v", err)
+	}
+
+	html := output.String()
+	for _, want := range []string{
+		`type="search" aria-label="Filter addresses" placeholder="filter addresses"`,
+		`oninput="filterAddresses(this)"`,
+		`data-address="https://example.com/products/widget"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("rendered results do not contain %q", want)
+		}
+	}
+}
+
 func TestCrawlResultsHighlightsWarningValues(t *testing.T) {
 	result := crawler.CrawlResult{Links: []crawler.LinkResult{
 		{URL: "https://example.com/slow", StatusCode: 200, ResponseTime: 750 * time.Millisecond, ResponseSize: 512, Slow: true},

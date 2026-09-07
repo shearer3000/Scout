@@ -65,6 +65,12 @@ templ Page(crawls []job.Crawl) {
 					event.preventDefault();
 					row.click();
 				}
+				function filterAddresses(input) {
+					const query = input.value.trim().toLowerCase();
+					input.closest(".results-filter").querySelectorAll(".result-group").forEach((group) => {
+						group.hidden = !group.dataset.address.toLowerCase().includes(query);
+					});
+				}
 				document.addEventListener("keydown", function (event) {
 					const modal = document.getElementById("crawl-modal");
 					if (event.ctrlKey && event.key === "Enter") {
@@ -246,20 +252,26 @@ templ CrawlSummary(crawl job.Crawl) {
 			@Metric("Duration", formatDuration(crawl.Result.Duration), false)
 			@Metric("4xx / 5xx", errorCount(crawl), true)
 		</dl>
-		<fieldset class="flex items-center gap-2" aria-label="Filter results">
-			if len(crawl.Result.Warnings()) == 0 {
-				<input id="filter-all" name="result-filter" type="radio" checked class="result-filter sr-only"/>
-			} else {
-				<input id="filter-all" name="result-filter" type="radio" class="result-filter sr-only"/>
-			}
-			<label for="filter-all" class="cursor-pointer rounded-md border border-moss px-3 py-1.5 font-mono text-xs text-moss hover:bg-moss hover:text-white">All</label>
-			if len(crawl.Result.Warnings()) > 0 {
-				<input id="filter-warnings" name="result-filter" type="radio" checked class="result-filter sr-only"/>
-			} else {
-				<input id="filter-warnings" name="result-filter" type="radio" class="result-filter sr-only"/>
-			}
-			<label for="filter-warnings" class="cursor-pointer rounded-md border border-amber-400 px-3 py-1.5 font-mono text-xs text-amber-700 hover:bg-amber-400 hover:text-stone-900">Warnings only</label>
-		</fieldset>
+		<div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+			<fieldset class="flex items-center gap-2" aria-label="Filter results">
+				if len(crawl.Result.Warnings()) == 0 {
+					<input id="filter-all" name="result-filter" type="radio" checked class="result-filter sr-only"/>
+				} else {
+					<input id="filter-all" name="result-filter" type="radio" class="result-filter sr-only"/>
+				}
+				<label for="filter-all" class="cursor-pointer rounded-md border border-moss px-3 py-1.5 font-mono text-xs text-moss hover:bg-moss hover:text-white">All</label>
+				if len(crawl.Result.Warnings()) > 0 {
+					<input id="filter-warnings" name="result-filter" type="radio" checked class="result-filter sr-only"/>
+				} else {
+					<input id="filter-warnings" name="result-filter" type="radio" class="result-filter sr-only"/>
+				}
+				<label for="filter-warnings" class="cursor-pointer rounded-md border border-amber-400 px-3 py-1.5 font-mono text-xs text-amber-700 hover:bg-amber-400 hover:text-stone-900">Warnings only</label>
+			</fieldset>
+			<div class="relative w-full sm:w-64">
+				<svg class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink/40" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+				<input type="search" aria-label="Filter addresses" placeholder="filter addresses" autocomplete="off" oninput="filterAddresses(this)" class="w-full rounded-md bg-stone-50 py-1.5 pl-9 pr-3 font-mono text-xs text-ink shadow-sm ring-1 ring-inset ring-ink/15 outline-none placeholder:text-ink/40 focus:ring-2 focus:ring-inset focus:ring-moss"/>
+			</div>
+		</div>
 	</div>
 }
 
@@ -272,7 +284,7 @@ templ ResultTable(crawlID string, links []crawler.LinkResult) {
 		<table class="w-full min-w-[42rem] border-collapse text-left text-sm">
 			<thead><tr class="font-mono text-xs text-ink/40"><th class="pb-3 pr-5 font-normal">Address</th><th class="px-3 pb-3 font-normal">Status</th><th class="px-3 pb-3 font-normal">Type</th><th class="px-3 pb-3 text-right font-normal">Time</th><th class="pb-3 pl-3 text-right font-normal">Size</th></tr></thead>
 			for index, link := range links {
-				<tbody class="result-group" data-warning={ strconv.FormatBool(isWarningResult(link)) }>
+				<tbody class="result-group" data-warning={ strconv.FormatBool(isWarningResult(link)) } data-address={ link.URL }>
 					if len(link.Backlinks) > 0 {
 						<tr
 							class="result-row group cursor-pointer bg-moss/[0.06] hover:bg-moss/[0.12] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink/25"
