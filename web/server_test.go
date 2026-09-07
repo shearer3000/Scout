@@ -103,6 +103,72 @@ func TestCreateCrawlReturnsHTMXValidationFragment(t *testing.T) {
 	}
 }
 
+func TestReplayCrawlCreatesFreshJobWithOriginalSettings(t *testing.T) {
+	jobs := job.NewStore()
+	sourceID := "123e4567-e89b-12d3-a456-426614174000"
+	jobs.Create(job.Crawl{
+		ID:      sourceID,
+		URL:     "https://example.com/docs",
+		NoMedia: true,
+		Status:  job.StatusCompleted,
+	})
+	queue := &recordingEnqueuer{}
+	handler := NewServer(jobs, queue, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	response := httptest.NewRecorder()
+
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/crawls/"+sourceID+"/replay", nil))
+
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, want %d; body = %s", response.Code, http.StatusAccepted, response.Body.String())
+	}
+	if uuid.Validate(queue.id) != nil || queue.id == sourceID {
+		t.Fatalf("queued ID %q is not a fresh UUID", queue.id)
+	}
+	if queue.url != "https://example.com/docs" || !queue.noMedia || queue.calls != 1 {
+		t.Fatalf("queued request = (%q, %t, %d calls), want original settings and one call", queue.url, queue.noMedia, queue.calls)
+	}
+	stored, exists := jobs.Get(queue.id)
+	if !exists || stored.Status != job.StatusQueued || stored.Result != nil || stored.Error != "" {
+		t.Fatalf("replayed crawl = %+v, exists = %t", stored, exists)
+	}
+	if !strings.Contains(response.Body.String(), queue.id) || !strings.Contains(response.Body.String(), "queued") {
+		t.Fatalf("response fragment does not contain replayed crawl: %s", response.Body.String())
+	}
+}
+
+func TestReplayCrawlRejectsUnavailableSource(t *testing.T) {
+	tests := []struct {
+		name       string
+		sourceID   string
+		status     job.Status
+		wantStatus int
+	}{
+		{name: "unknown", sourceID: "missing", wantStatus: http.StatusNotFound},
+		{name: "running", sourceID: "crawl-id", status: job.StatusRunning, wantStatus: http.StatusConflict},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			jobs := job.NewStore()
+			if test.status != "" {
+				jobs.Create(job.Crawl{ID: test.sourceID, URL: "https://example.com", Status: test.status})
+			}
+			queue := &recordingEnqueuer{}
+			handler := NewServer(jobs, queue, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			response := httptest.NewRecorder()
+
+			handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/crawls/"+test.sourceID+"/replay", nil))
+
+			if response.Code != test.wantStatus {
+				t.Fatalf("status = %d, want %d", response.Code, test.wantStatus)
+			}
+			if queue.calls != 0 {
+				t.Fatalf("Enqueue() calls = %d, want 0", queue.calls)
+			}
+		})
+	}
+}
+
 func TestGetCrawlResultsReturnsSelectedCrawl(t *testing.T) {
 	crawlID := "123e4567-e89b-12d3-a456-426614174000"
 	jobs := job.NewStore()

@@ -31,6 +31,7 @@ func NewServer(jobs *job.Store, runner enqueuer, logger *slog.Logger) http.Handl
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", server.index)
 	mux.HandleFunc("POST /crawls", server.createCrawl)
+	mux.HandleFunc("POST /crawls/{id}/replay", server.replayCrawl)
 	mux.HandleFunc("DELETE /crawls", server.clearCrawls)
 	mux.HandleFunc("GET /crawls/{id}", server.getCrawl)
 	mux.HandleFunc("GET /crawls/{id}/results", server.getCrawlResults)
@@ -54,11 +55,29 @@ func (server *Server) createCrawl(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	server.startCrawl(w, r, rawURL, r.Form.Has("no_media"))
+}
+
+func (server *Server) replayCrawl(w http.ResponseWriter, r *http.Request) {
+	source, exists := server.jobs.Get(r.PathValue("id"))
+	if !exists {
+		http.NotFound(w, r)
+		return
+	}
+	if source.Status != job.StatusCompleted {
+		http.Error(w, "Only completed crawls can be replayed", http.StatusConflict)
+		return
+	}
+
+	server.startCrawl(w, r, source.URL, source.NoMedia)
+}
+
+func (server *Server) startCrawl(w http.ResponseWriter, r *http.Request, rawURL string, noMedia bool) {
 	now := time.Now().UTC()
 	crawl := job.Crawl{
 		ID:        uuid.NewString(),
 		URL:       rawURL,
-		NoMedia:   r.Form.Has("no_media"),
+		NoMedia:   noMedia,
 		Status:    job.StatusQueued,
 		CreatedAt: now,
 		UpdatedAt: now,

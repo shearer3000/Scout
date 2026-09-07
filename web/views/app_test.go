@@ -109,6 +109,31 @@ func TestCrawlRowUsesPingForActiveCrawl(t *testing.T) {
 	}
 }
 
+func TestCrawlRowRendersReplayControlOnlyWhenCompleted(t *testing.T) {
+	for _, status := range []job.Status{job.StatusQueued, job.StatusRunning, job.StatusFailed, job.StatusCompleted} {
+		t.Run(string(status), func(t *testing.T) {
+			var rendered bytes.Buffer
+			crawl := job.Crawl{ID: "crawl-1", URL: "https://example.com", Status: status}
+			if err := CrawlRow(crawl).Render(context.Background(), &rendered); err != nil {
+				t.Fatalf("render crawl row: %v", err)
+			}
+
+			body := rendered.String()
+			hasReplay := strings.Contains(body, `aria-label="Replay crawl"`)
+			if hasReplay != (status == job.StatusCompleted) {
+				t.Fatalf("status %q replay control = %t, want %t: %s", status, hasReplay, status == job.StatusCompleted, body)
+			}
+			if status == job.StatusCompleted {
+				for _, want := range []string{`hx-post="/crawls/crawl-1/replay"`, `hx-target="#crawl-list"`, `hx-swap="afterbegin"`, `hx-disabled-elt="this"`} {
+					if !strings.Contains(body, want) {
+						t.Errorf("completed crawl replay control does not contain %q: %s", want, body)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestIsWarningResult(t *testing.T) {
 	tests := []struct {
 		name string
