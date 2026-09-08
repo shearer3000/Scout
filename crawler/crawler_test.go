@@ -692,6 +692,42 @@ func TestCrawlerCanUseCustomUserAgent(t *testing.T) {
 	}
 }
 
+func TestCrawlAdoptsFinalURLAsScopeAfterSeedRedirect(t *testing.T) {
+	childRequests := 0
+	canonicalServer := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/":
+			response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = response.Write([]byte(`<html><body><a href="/child">Child</a></body></html>`))
+		case "/child":
+			childRequests++
+			response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = response.Write([]byte(`<html><body>Child</body></html>`))
+		default:
+			http.NotFound(response, request)
+		}
+	}))
+	defer canonicalServer.Close()
+
+	seedServer := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		http.Redirect(response, request, canonicalServer.URL+"/", http.StatusMovedPermanently)
+	}))
+	defer seedServer.Close()
+
+	result, err := Crawler{NoMedia: true}.Crawl(context.Background(), seedServer.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	childURL := canonicalServer.URL + "/child"
+	if _, ok := result.ByURL()[childURL]; !ok {
+		t.Fatalf("canonical child URL %q was not included", childURL)
+	}
+	if childRequests != 1 {
+		t.Fatalf("canonical child request count = %d, want 1", childRequests)
+	}
+}
+
 func TestCrawlResolvesLinksAgainstFinalURLAfterCrossDomainRedirect(t *testing.T) {
 	foreignChildRequests := 0
 	externalServer := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {

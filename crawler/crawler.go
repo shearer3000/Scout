@@ -150,6 +150,7 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 	var linkOrder []string
 	queue := []string{seedURL}
 	queued := map[string]bool{seedURL: true}
+	scopeURL := pageURL
 
 	for len(queue) > 0 {
 		currentURL := queue[0]
@@ -162,7 +163,10 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 		visited[currentURL] = true
 		crawler.reportProgress(len(fetched), len(queue)+1, len(linksByURL))
 
-		pageResult, links := crawler.getPageResult(ctx, currentURL, pageURL)
+		pageResult, links, finalURL := crawler.getPageResult(ctx, currentURL, scopeURL, currentURL == seedURL)
+		if currentURL == seedURL && finalURL != nil {
+			scopeURL = finalURL
+		}
 		if crawler.Single && currentURL != seedURL {
 			links = nil
 		}
@@ -531,16 +535,19 @@ func shouldExcludeHref(rawHref string, includeMedia bool) bool {
 	return !includeMedia && hasAssetExtension(rawHref)
 }
 
-func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, scopeURL *url.URL) (LinkResult, []extractedLink) {
+func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, scopeURL *url.URL, adoptFinalScope bool) (LinkResult, []extractedLink, *url.URL) {
 	start := time.Now()
 	result := LinkResult{URL: rawURL}
 
 	response, err := crawler.getPage(ctx, rawURL)
 	if err != nil {
 		result.Err = err
-		return result, nil
+		return result, nil, nil
 	}
 	defer response.Body.Close()
+	if adoptFinalScope {
+		scopeURL = response.Request.URL
+	}
 
 	body, err := io.ReadAll(response.Body)
 	result.StatusCode = response.StatusCode
@@ -550,24 +557,24 @@ func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, scopeUR
 	setLinkWarningFlags(&result)
 	if err != nil {
 		result.Err = err
-		return result, nil
+		return result, nil, scopeURL
 	}
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return result, nil
+		return result, nil, scopeURL
 	}
 
 	if crawler.isAssetURL(rawURL) {
-		return result, nil
+		return result, nil, scopeURL
 	}
 
 	if result.ResponseType != "" && result.ResponseType != "text/html" {
-		return result, nil
+		return result, nil, scopeURL
 	}
 
 	links, err := extractLinkReferences(bytes.NewReader(body), response.Request.URL, crawler.includeMedia())
 	if err != nil {
 		result.Err = err
-		return result, nil
+		return result, nil, scopeURL
 	}
 
 	var inScopeLinks []extractedLink
@@ -580,7 +587,7 @@ func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, scopeUR
 		inScopeLinks = append(inScopeLinks, link)
 	}
 
-	return result, inScopeLinks
+	return result, inScopeLinks, scopeURL
 }
 
 func responseMediaType(response *http.Response) string {
