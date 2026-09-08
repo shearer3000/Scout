@@ -552,6 +552,9 @@ func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, scopeUR
 		result.Err = err
 		return result, nil
 	}
+	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
+		return result, nil
+	}
 
 	if crawler.isAssetURL(rawURL) {
 		return result, nil

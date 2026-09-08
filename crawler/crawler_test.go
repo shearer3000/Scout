@@ -729,6 +729,57 @@ func TestCrawlResolvesLinksAgainstFinalURLAfterCrossDomainRedirect(t *testing.T)
 	}
 }
 
+func TestCrawlDoesNotExtractLinksFromNotFoundResponses(t *testing.T) {
+	childRequests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/":
+			response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = response.Write([]byte(`<html><body><a href="/missing">Missing</a><a href="/redirect-missing">Redirect missing</a></body></html>`))
+		case "/missing":
+			response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			response.WriteHeader(http.StatusNotFound)
+			_, _ = response.Write([]byte(`<html><body><a href="/missing-child">Missing child</a></body></html>`))
+		case "/redirect-missing":
+			http.Redirect(response, request, "/final-missing", http.StatusFound)
+		case "/final-missing":
+			response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			response.WriteHeader(http.StatusNotFound)
+			_, _ = response.Write([]byte(`<html><body><a href="/redirect-child">Redirect child</a></body></html>`))
+		case "/missing-child", "/redirect-child":
+			childRequests++
+			response.WriteHeader(http.StatusOK)
+		default:
+			http.NotFound(response, request)
+		}
+	}))
+	defer server.Close()
+
+	result, err := Crawler{NoMedia: true}.Crawl(context.Background(), server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	byURL := result.ByURL()
+	for _, failedURL := range []string{server.URL + "/missing", server.URL + "/redirect-missing"} {
+		link, ok := byURL[failedURL]
+		if !ok {
+			t.Fatalf("failed URL %q was not included in crawl results", failedURL)
+		}
+		if link.StatusCode != http.StatusNotFound {
+			t.Fatalf("status for %q = %d, want %d", failedURL, link.StatusCode, http.StatusNotFound)
+		}
+	}
+	for _, childURL := range []string{server.URL + "/missing-child", server.URL + "/redirect-child"} {
+		if _, ok := byURL[childURL]; ok {
+			t.Fatalf("non-2xx response body produced child link %q", childURL)
+		}
+	}
+	if childRequests != 0 {
+		t.Fatalf("child request count = %d, want 0", childRequests)
+	}
+}
+
 func TestCrawlIncludesMediaWithoutDeepCrawlingMedia(t *testing.T) {
 	assetRequests := 0
 	childRequests := 0
