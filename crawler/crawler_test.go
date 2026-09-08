@@ -692,6 +692,43 @@ func TestCrawlerCanUseCustomUserAgent(t *testing.T) {
 	}
 }
 
+func TestCrawlResolvesLinksAgainstFinalURLAfterCrossDomainRedirect(t *testing.T) {
+	foreignChildRequests := 0
+	externalServer := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		response.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = response.Write([]byte(`<html><body><a href="/foreign-child">Foreign child</a></body></html>`))
+	}))
+	defer externalServer.Close()
+
+	internalServer := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/":
+			response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = response.Write([]byte(`<html><body><a href="/redirect">Redirect</a></body></html>`))
+		case "/redirect":
+			http.Redirect(response, request, externalServer.URL+"/destination", http.StatusFound)
+		case "/foreign-child":
+			foreignChildRequests++
+			http.NotFound(response, request)
+		default:
+			http.NotFound(response, request)
+		}
+	}))
+	defer internalServer.Close()
+
+	result, err := Crawler{NoMedia: true}.Crawl(context.Background(), internalServer.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok := result.ByURL()[internalServer.URL+"/foreign-child"]; ok {
+		t.Fatal("cross-domain redirect body produced a link on the crawl domain")
+	}
+	if foreignChildRequests != 0 {
+		t.Fatalf("foreign child path requested on crawl domain %d times, want 0", foreignChildRequests)
+	}
+}
+
 func TestCrawlIncludesMediaWithoutDeepCrawlingMedia(t *testing.T) {
 	assetRequests := 0
 	childRequests := 0

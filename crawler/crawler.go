@@ -561,13 +561,7 @@ func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, scopeUR
 		return result, nil
 	}
 
-	pageURL, err := url.Parse(rawURL)
-	if err != nil {
-		result.Err = err
-		return result, nil
-	}
-
-	links, err := extractLinkReferences(bytes.NewReader(body), pageURL, crawler.includeMedia())
+	links, err := extractLinkReferences(bytes.NewReader(body), response.Request.URL, crawler.includeMedia())
 	if err != nil {
 		result.Err = err
 		return result, nil
