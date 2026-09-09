@@ -33,6 +33,35 @@ func TestCrawlFormAcceptsMultipleAddresses(t *testing.T) {
 	}
 }
 
+func TestPageRendersPortraitCrawlModal(t *testing.T) {
+	var rendered bytes.Buffer
+	if err := Page(nil).Render(context.Background(), &rendered); err != nil {
+		t.Fatalf("render page: %v", err)
+	}
+
+	body := rendered.String()
+	for _, want := range []string{
+		`h-[min(33rem,calc(100vh-2rem))] w-[min(34rem,calc(100%-2rem))]`,
+		`bg-stone-50`,
+		`rounded-md`,
+		`backdrop:bg-emerald-950/25 backdrop:backdrop-blur-[2px]`,
+		`aria-label="Close" title="Close"`,
+		`flex flex-1 items-center`,
+		`border-t border-line`,
+		`<kbd class="rounded-sm px-1.5 py-0.5 font-inherit ring-1 ring-inset ring-ink/20">esc</kbd> close`,
+		`aria-label="Website addresses" placeholder="Enter website addresses..."`,
+		`event.key === "Escape" && modal.open`,
+		`closeCrawlModal();`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("crawl modal does not contain %q: %s", want, body)
+		}
+	}
+	if strings.Contains(body, `<h2 class="text-lg font-semibold">New crawl</h2>`) {
+		t.Errorf("crawl modal still contains its removed title: %s", body)
+	}
+}
+
 func TestPageRendersQuickCrawlAsDefaultView(t *testing.T) {
 	for _, crawls := range [][]job.Crawl{
 		nil,
