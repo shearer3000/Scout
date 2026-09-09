@@ -12,15 +12,24 @@ import (
 	"scout/web/job"
 )
 
-func TestCrawlFormAcceptsSchemeLessAddress(t *testing.T) {
+func TestCrawlFormAcceptsMultipleAddresses(t *testing.T) {
 	var rendered bytes.Buffer
-	if err := CrawlForm().Render(context.Background(), &rendered); err != nil {
-		t.Fatalf("render crawl form: %v", err)
+	if err := Page(nil).Render(context.Background(), &rendered); err != nil {
+		t.Fatalf("render page: %v", err)
 	}
 
 	body := rendered.String()
-	if !strings.Contains(body, `name="url" type="text" inputmode="url" autocomplete="url"`) {
-		t.Fatalf("crawl form URL input still requires an explicit scheme: %s", body)
+	for _, want := range []string{
+		`onsubmit="submitCrawls(event, this)"`,
+		`<textarea id="url" name="url"`,
+		`input.split(/[\s,]+/)`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("crawl form does not contain %q: %s", want, body)
+		}
+	}
+	if strings.Contains(body, `name="url" type="text"`) {
+		t.Errorf("crawl form still contains the single-line URL input: %s", body)
 	}
 }
 
@@ -449,7 +458,7 @@ func TestPageUsesHTMX4(t *testing.T) {
 		`htmx:after:request`,
 		`event.detail.ctx`,
 		`context.response.raw.ok`,
-		`hx-disable="find button"`,
+		`htmx.process(outcome.row)`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("rendered page does not contain %q", want)

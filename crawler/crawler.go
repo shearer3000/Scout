@@ -226,6 +226,9 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 	}
 
 	sort.Strings(linkOrder)
+	if seedResult := fetched[seedURL]; seedResult.HasWarning() {
+		result.Links = append(result.Links, seedResult)
+	}
 	for _, link := range linkOrder {
 		result.Links = append(result.Links, *linksByURL[link])
 	}

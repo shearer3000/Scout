@@ -53,6 +53,68 @@ templ Page(crawls []job.Crawl) {
 				function closeCrawlModal() {
 					document.getElementById("crawl-modal").close();
 				}
+				function parseCrawlAddresses(input) {
+					return input.split(/[\s,]+/).map((address) => address.trim()).filter((address) => {
+						if (!address) return false;
+						const candidate = address.includes("://") ? address : `https://${address.replace(/^\/\//, "")}`;
+						try {
+							const parsed = new URL(candidate);
+							return (parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.hostname;
+						} catch {
+							return false;
+						}
+					});
+				}
+				async function submitCrawls(event, form) {
+					event.preventDefault();
+					const addresses = parseCrawlAddresses(form.elements.url.value);
+					const error = form.querySelector("#form-error");
+					if (addresses.length === 0) {
+						error.innerHTML = '<p class="rounded-md bg-coral/20 px-3 py-2 text-sm text-ink">Enter at least one HTTP or HTTPS address.</p>';
+						return;
+					}
+
+					error.replaceChildren();
+					form.classList.add("htmx-request");
+					form.querySelector("button[type=submit]").disabled = true;
+					const noMedia = form.elements.no_media.checked;
+					const outcomes = await Promise.all(addresses.map(async (address) => {
+						const body = new URLSearchParams({ url: address });
+						if (noMedia) body.set("no_media", "on");
+						try {
+							const response = await fetch("/crawls", {
+								method: "POST",
+								headers: { "Content-Type": "application/x-www-form-urlencoded" },
+								body,
+							});
+							const template = document.createElement("template");
+							template.innerHTML = await response.text();
+							const row = template.content.querySelector('[id^="crawl-"]');
+							if (!response.ok || !row) throw new Error();
+							return { address, row };
+						} catch {
+							return { address };
+						}
+					}));
+
+					const successful = outcomes.filter((outcome) => outcome.row);
+					const failed = outcomes.filter((outcome) => !outcome.row);
+					if (successful.length > 0) {
+						document.getElementById("empty-state")?.remove();
+						const crawlList = document.getElementById("crawl-list");
+						crawlList.prepend(...successful.map((outcome) => outcome.row));
+						successful.forEach((outcome) => htmx.process(outcome.row));
+					}
+					form.classList.remove("htmx-request");
+					form.querySelector("button[type=submit]").disabled = false;
+					if (failed.length === 0) {
+						closeCrawlModal();
+						form.reset();
+					} else {
+						form.elements.url.value = failed.map((outcome) => outcome.address).join("\n");
+						error.innerHTML = `<p class="rounded-md bg-coral/20 px-3 py-2 text-sm text-ink">Unable to queue ${failed.length} ${failed.length === 1 ? "address" : "addresses"}.</p>`;
+					}
+				}
 				function toggleBacklinks(event, row) {
 					if (event.target.closest("a")) return;
 					const backlinks = document.getElementById(row.getAttribute("aria-controls"));
@@ -143,12 +205,12 @@ templ Page(crawls []job.Crawl) {
 }
 
 templ CrawlForm() {
-	<form id="crawl-form" hx-post="/crawls" hx-target="#crawl-list" hx-swap="afterbegin" hx-disable="find button" class="space-y-7">
+	<form id="crawl-form" onsubmit="submitCrawls(event, this)" class="space-y-7">
 		<div>
-			<label for="url" class="mb-2 block text-sm font-medium">Website address</label>
+			<label for="url" class="mb-2 block text-sm font-medium">Website addresses</label>
 			<div class="flex flex-col gap-3 min-[30rem]:flex-row">
-				<input id="url" name="url" type="text" inputmode="url" autocomplete="url" required placeholder="example.com" class="min-w-0 flex-1 rounded-md bg-stone-50 px-4 py-3 text-sm text-ink shadow-sm ring-1 ring-inset ring-ink/15 outline-none placeholder:text-ink/40 focus:ring-2 focus:ring-inset focus:ring-moss"/>
-				<button type="submit" aria-label="Start crawl" title="Start crawl" class="relative min-w-12 shrink-0 rounded-lg bg-moss px-3 py-2 text-white hover:bg-moss/90 active:bg-moss/80 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 disabled:cursor-wait disabled:opacity-60">
+				<textarea id="url" name="url" inputmode="url" autocomplete="url" required rows="5" placeholder="example.com, example.org" class="min-w-0 flex-1 resize-y rounded-md bg-stone-50 px-4 py-3 text-sm text-ink shadow-sm ring-1 ring-inset ring-ink/15 outline-none placeholder:text-ink/40 focus:ring-2 focus:ring-inset focus:ring-moss"></textarea>
+				<button type="submit" aria-label="Start crawls" title="Start crawls" class="relative min-h-12 min-w-12 shrink-0 self-end rounded-lg bg-moss px-3 py-2 text-white hover:bg-moss/90 active:bg-moss/80 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 disabled:cursor-wait disabled:opacity-60">
 					<span class="submit-label font-mono text-xl leading-none" aria-hidden="true">→</span>
 					<span class="submit-progress absolute inset-0 hidden items-center justify-center font-mono text-xs">Queuing...</span>
 				</button>

@@ -371,6 +371,29 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 	}
 }
 
+func TestCrawlReportsForbiddenSeedResponse(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		http.Error(response, "Forbidden", http.StatusForbidden)
+	}))
+	defer server.Close()
+
+	result, err := Crawl(context.Background(), server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	warnings := result.Warnings()
+	if len(warnings) != 1 {
+		t.Fatalf("len(Warnings()) = %d, want 1", len(warnings))
+	}
+	if warnings[0].URL != server.URL+"/" {
+		t.Fatalf("warning URL = %q, want %q", warnings[0].URL, server.URL+"/")
+	}
+	if warnings[0].StatusCode != http.StatusForbidden {
+		t.Fatalf("warning StatusCode = %d, want %d", warnings[0].StatusCode, http.StatusForbidden)
+	}
+}
+
 func TestResponseMediaType(t *testing.T) {
 	tests := []struct {
 		name        string
