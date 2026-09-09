@@ -197,7 +197,7 @@ templ Page(crawls []job.Crawl) {
 					</div>
 				</aside>
 			</div>
-			<dialog id="crawl-modal" onclick="if (event.target === this) closeCrawlModal()" class="m-auto h-[min(33rem,calc(100vh-2rem))] w-[min(34rem,calc(100%-2rem))] overflow-hidden rounded-md bg-stone-50 p-0 text-ink shadow-2xl backdrop:bg-emerald-950/25 backdrop:backdrop-blur-[2px]">
+			<dialog id="crawl-modal" onclick="if (event.target === this) closeCrawlModal()" class="mx-auto mb-auto mt-[clamp(1rem,8vh,4rem)] h-[min(33rem,calc(100vh-2rem))] w-[min(34rem,calc(100%-2rem))] overflow-hidden rounded-md bg-stone-50 p-0 text-ink shadow-2xl backdrop:bg-emerald-950/25 backdrop:backdrop-blur-[2px]">
 				<div class="relative flex h-full flex-col">
 					<button type="button" onclick="closeCrawlModal()" aria-label="Close" title="Close" class="absolute right-4 top-4 z-10 grid size-9 place-items-center rounded-md text-ink/55 hover:bg-stone-200 hover:text-ink active:bg-stone-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25">
 						<svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>

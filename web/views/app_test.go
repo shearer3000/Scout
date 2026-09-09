@@ -41,6 +41,7 @@ func TestPageRendersPortraitCrawlModal(t *testing.T) {
 
 	body := rendered.String()
 	for _, want := range []string{
+		`mx-auto mb-auto mt-[clamp(1rem,8vh,4rem)]`,
 		`h-[min(33rem,calc(100vh-2rem))] w-[min(34rem,calc(100%-2rem))]`,
 		`bg-stone-50`,
 		`rounded-md`,
