@@ -252,7 +252,7 @@ func TestClearCrawlsDeletesAllResultsAndReturnsInitialState(t *testing.T) {
 		t.Fatalf("stored crawls = %v, want none", crawls)
 	}
 	body := response.Body.String()
-	for _, want := range []string{"No activity yet.", "No crawl selected", `id="results"`, `hx-swap-oob="innerHTML"`} {
+	for _, want := range []string{"No activity yet.", "Hello", `id="quick-crawl-form"`, `id="results"`, `hx-swap-oob="innerHTML"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("response does not contain %q: %s", want, body)
 		}

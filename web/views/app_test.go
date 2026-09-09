@@ -28,8 +28,41 @@ func TestCrawlFormAcceptsMultipleAddresses(t *testing.T) {
 			t.Errorf("crawl form does not contain %q: %s", want, body)
 		}
 	}
-	if strings.Contains(body, `name="url" type="text"`) {
-		t.Errorf("crawl form still contains the single-line URL input: %s", body)
+	if strings.Contains(body, `<form id="crawl-form" onsubmit="submitCrawls(event, this)" class="space-y-7"><div><label for="url"`) && !strings.Contains(body, `<textarea id="url" name="url"`) {
+		t.Errorf("modal crawl form does not contain its multi-line URL input: %s", body)
+	}
+}
+
+func TestPageRendersQuickCrawlAsDefaultView(t *testing.T) {
+	for _, crawls := range [][]job.Crawl{
+		nil,
+		{{ID: "crawl-1", URL: "https://example.com", Status: job.StatusCompleted}},
+	} {
+		var rendered bytes.Buffer
+		if err := Page(crawls).Render(context.Background(), &rendered); err != nil {
+			t.Fatalf("render page: %v", err)
+		}
+
+		body := rendered.String()
+		for _, want := range []string{
+			`Hello`,
+			`class="grid min-h-[60vh] place-items-center"`,
+			`class="w-full max-w-md"`,
+			`id="quick-crawl-form" onsubmit="submitCrawls(event, this)"`,
+			`name="url" type="text"`,
+			`placeholder="start a crawl..."`,
+			`name="no_media" type="checkbox" checked hidden`,
+			`href="/" onclick="resetActiveCrawl()" class="inline-flex items-start gap-2" aria-label="Scout home"><span class="text-4xl font-bold leading-none">scout</span>`,
+			`id="quick-crawl-heading" class="mb-5 flex items-center gap-2 text-xl font-medium"><svg class="size-8 shrink-0 text-logo"`,
+			`d="M4 3h16v5H9v2h11v11H4v-5h11v-2H4V3Z"`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("quick crawl page does not contain %q: %s", want, body)
+			}
+		}
+		if strings.Contains(body, `id="quick-crawl-form" onsubmit="submitCrawls(event, this)"><button`) {
+			t.Errorf("quick crawl form contains a visible submit button: %s", body)
+		}
 	}
 }
 
