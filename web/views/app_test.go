@@ -21,8 +21,11 @@ func TestCrawlFormAcceptsMultipleAddresses(t *testing.T) {
 	body := rendered.String()
 	for _, want := range []string{
 		`onsubmit="submitCrawls(event, this)"`,
+		`onkeydown="submitCrawlFormWithKeyboard(event, this)"`,
 		`<textarea id="url" name="url"`,
 		`input.split(/[\s,]+/)`,
+		`form.requestSubmit();`,
+		`aria-keyshortcuts="Control+Enter Meta+Enter"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("crawl form does not contain %q: %s", want, body)
@@ -48,7 +51,8 @@ func TestPageRendersPortraitCrawlModal(t *testing.T) {
 		`backdrop:bg-emerald-950/25 backdrop:backdrop-blur-[2px]`,
 		`aria-label="Close" title="Close"`,
 		`flex flex-1 items-center`,
-		`border-t border-line px-6 py-3 sm:px-10`,
+		`gap-4 border-t border-line px-6 py-3 sm:px-10`,
+		`<kbd class="rounded-sm px-1.5 py-0.5 font-inherit ring-1 ring-inset ring-ink/20">ctrl/⌘ + enter</kbd> submit`,
 		`<kbd class="rounded-sm px-1.5 py-0.5 font-inherit ring-1 ring-inset ring-ink/20">esc</kbd> close`,
 		`required rows="9" aria-label="Website addresses" placeholder="Enter website addresses..."`,
 		`event.key === "Escape" && modal.open`,
