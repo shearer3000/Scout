@@ -138,6 +138,10 @@ templ Page(crawls []job.Crawl) {
 				function resetActiveCrawl() {
 					document.querySelectorAll('.activity-item[aria-current]').forEach((item) => item.removeAttribute("aria-current"));
 				}
+				function resetFromActivityPanel(event) {
+					if (event.target.closest("button, a")) return;
+					document.querySelector('[aria-label="Scout home"]').click();
+				}
 				document.addEventListener("keydown", function (event) {
 					const modal = document.getElementById("crawl-modal");
 					if (event.ctrlKey && event.key.toLowerCase() === "k") {
@@ -172,7 +176,7 @@ templ Page(crawls []job.Crawl) {
 				<main id="results" class="row-start-3 min-w-0 px-4 pb-8 pt-4 sm:px-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:px-8 lg:pb-10 lg:pt-5">
 					@ResultsEmptyState()
 				</main>
-				<aside class="row-start-2 lg:col-start-1 lg:row-start-2 lg:border-r lg:border-line">
+				<aside onclick="resetFromActivityPanel(event)" class="row-start-2 lg:col-start-1 lg:row-start-2 lg:border-r lg:border-line">
 					<div class="px-2 pb-8 sm:px-6 lg:px-4">
 						<div class="mb-12 space-y-2">
 							<button type="button" onclick="openCrawlModal()" class="group flex w-full items-center gap-1.5 rounded-lg bg-stone-200 px-3 py-2 text-left text-sm font-medium text-ink hover:bg-stone-300 active:bg-stone-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25">

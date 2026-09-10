@@ -492,6 +492,24 @@ func TestPageRendersBinControl(t *testing.T) {
 	}
 }
 
+func TestPageResetsFromActivityPanelBackground(t *testing.T) {
+	var output bytes.Buffer
+	if err := Page(nil).Render(context.Background(), &output); err != nil {
+		t.Fatalf("Render() error = %v", err)
+	}
+
+	html := output.String()
+	for _, want := range []string{
+		`<aside onclick="resetFromActivityPanel(event)"`,
+		`if (event.target.closest("button, a")) return;`,
+		`document.querySelector('[aria-label="Scout home"]').click();`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("rendered page does not contain %q", want)
+		}
+	}
+}
+
 func TestPageRendersNewCrawlShortcut(t *testing.T) {
 	var output bytes.Buffer
 	if err := Page(nil).Render(context.Background(), &output); err != nil {
