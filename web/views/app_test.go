@@ -48,9 +48,9 @@ func TestPageRendersPortraitCrawlModal(t *testing.T) {
 		`backdrop:bg-emerald-950/25 backdrop:backdrop-blur-[2px]`,
 		`aria-label="Close" title="Close"`,
 		`flex flex-1 items-center`,
-		`border-t border-line`,
+		`border-t border-line px-6 py-3 sm:px-10`,
 		`<kbd class="rounded-sm px-1.5 py-0.5 font-inherit ring-1 ring-inset ring-ink/20">esc</kbd> close`,
-		`aria-label="Website addresses" placeholder="Enter website addresses..."`,
+		`required rows="9" aria-label="Website addresses" placeholder="Enter website addresses..."`,
 		`event.key === "Escape" && modal.open`,
 		`closeCrawlModal();`,
 	} {
