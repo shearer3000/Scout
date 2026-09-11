@@ -251,7 +251,13 @@ templ ResultsEmptyState(crawls []job.Crawl) {
 				<span>Hello</span>
 			</h1>
 			<form id="quick-crawl-form" onsubmit="submitCrawls(event, this)">
-				<input name="url" type="text" inputmode="url" autocomplete="url" list="recent-urls" required placeholder="start a crawl..." aria-label="Website address" class="min-h-12 w-full rounded-md bg-stone-50 px-4 py-3 text-sm text-ink shadow-sm ring-2 ring-inset ring-moss outline-none placeholder:text-ink/60 focus:ring-2 focus:ring-inset focus:ring-moss"/>
+				<div class="relative">
+					<input name="url" type="text" inputmode="url" autocomplete="url" list="recent-urls" required placeholder="start a crawl..." aria-label="Website address" class="peer min-h-12 w-full rounded-md bg-stone-50 py-3 pl-4 pr-14 text-sm text-ink shadow-sm ring-2 ring-inset ring-moss outline-none placeholder:text-ink/60 focus:ring-2 focus:ring-inset focus:ring-moss"/>
+					<button type="submit" aria-label="Start crawl" title="Start crawl" class="absolute right-1.5 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-md bg-moss text-white shadow-sm hover:bg-moss/90 active:bg-moss/80 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 disabled:cursor-wait disabled:opacity-60 peer-placeholder-shown:hidden">
+						<span class="submit-label font-mono text-xl leading-none" aria-hidden="true">→</span>
+						<span class="submit-progress absolute inset-0 hidden items-center justify-center font-mono text-[0.625rem]">Queuing...</span>
+					</button>
+				</div>
 				<datalist id="recent-urls">
 					for _, crawl := range crawls {
 						<option value={ crawl.URL }></option>

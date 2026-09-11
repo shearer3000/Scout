@@ -94,8 +94,28 @@ func TestPageRendersQuickCrawlAsDefaultView(t *testing.T) {
 				t.Errorf("quick crawl page does not contain %q: %s", want, body)
 			}
 		}
-		if strings.Contains(body, `id="quick-crawl-form" onsubmit="submitCrawls(event, this)"><button`) {
-			t.Errorf("quick crawl form contains a visible submit button: %s", body)
+	}
+}
+
+func TestQuickCrawlRendersSubmitButton(t *testing.T) {
+	var rendered bytes.Buffer
+	if err := Page(nil).Render(context.Background(), &rendered); err != nil {
+		t.Fatalf("render page: %v", err)
+	}
+
+	body := rendered.String()
+	for _, want := range []string{
+		`<div class="relative"><input name="url"`,
+		`class="peer min-h-12 w-full`,
+		`py-3 pl-4 pr-14`,
+		`type="submit" aria-label="Start crawl" title="Start crawl"`,
+		`absolute right-1.5 top-1/2 grid size-9 -translate-y-1/2`,
+		`peer-placeholder-shown:hidden`,
+		`<span class="submit-label font-mono text-xl leading-none" aria-hidden="true">→</span>`,
+		`<span class="submit-progress absolute inset-0 hidden items-center justify-center`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("quick crawl form does not contain %q: %s", want, body)
 		}
 	}
 }
