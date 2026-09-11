@@ -100,6 +100,29 @@ func TestPageRendersQuickCrawlAsDefaultView(t *testing.T) {
 	}
 }
 
+func TestQuickCrawlSuggestsRecentURLs(t *testing.T) {
+	crawls := []job.Crawl{
+		{ID: "crawl-1", URL: "https://example.com"},
+		{ID: "crawl-2", URL: "https://example.org/docs"},
+	}
+	var rendered bytes.Buffer
+	if err := Page(crawls).Render(context.Background(), &rendered); err != nil {
+		t.Fatalf("render page: %v", err)
+	}
+
+	body := rendered.String()
+	for _, want := range []string{
+		`autocomplete="url" list="recent-urls"`,
+		`<datalist id="recent-urls">`,
+		`<option value="https://example.com"></option>`,
+		`<option value="https://example.org/docs"></option>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("quick crawl form does not contain %q: %s", want, body)
+		}
+	}
+}
+
 func TestFormatMilliseconds(t *testing.T) {
 	tests := []struct {
 		name     string
