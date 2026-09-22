@@ -14,12 +14,12 @@ func TestRunnerCompletesCrawlWithSettingsAndProgress(t *testing.T) {
 	defer cancel()
 	jobs := job.NewStore()
 	now := time.Now().UTC()
-	jobs.Create(job.Crawl{ID: "crawl-id", URL: "https://example.com/", NoMedia: true, Status: job.StatusQueued, CreatedAt: now, UpdatedAt: now})
+	jobs.Create(job.Crawl{ID: "crawl-id", URL: "https://example.com/", Media: true, Status: job.StatusQueued, CreatedAt: now, UpdatedAt: now})
 	finished := make(chan struct{})
 
-	runner := newRunner(ctx, jobs, 1, time.Minute, func(_ context.Context, rawURL string, noMedia bool, onProgress func(crawler.Progress)) (crawler.CrawlResult, error) {
-		if rawURL != "https://example.com/" || !noMedia {
-			t.Errorf("crawl arguments = (%q, %t), want URL and no-media", rawURL, noMedia)
+	runner := newRunner(ctx, jobs, 1, time.Minute, func(_ context.Context, rawURL string, media bool, onProgress func(crawler.Progress)) (crawler.CrawlResult, error) {
+		if rawURL != "https://example.com/" || !media {
+			t.Errorf("crawl arguments = (%q, %t), want URL and media", rawURL, media)
 		}
 		onProgress(crawler.Progress{Checked: 2, Queued: 1, Found: 3})
 		close(finished)

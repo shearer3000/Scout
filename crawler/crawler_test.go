@@ -54,7 +54,7 @@ func TestExtractLinks(t *testing.T) {
 	}
 }
 
-func TestExtractLinksIncludesAnchorMediaByDefault(t *testing.T) {
+func TestExtractLinksIncludesAnchorMediaWhenEnabled(t *testing.T) {
 	baseURL, err := url.Parse("https://example.com/docs/index.html")
 	if err != nil {
 		t.Fatal(err)
@@ -81,7 +81,7 @@ func TestExtractLinksIncludesAnchorMediaByDefault(t *testing.T) {
 	}
 }
 
-func TestExtractLinksIncludesImageURLsAndIgnoresSourceTagsByDefault(t *testing.T) {
+func TestExtractLinksIncludesImageURLsAndIgnoresSourceTagsWhenEnabled(t *testing.T) {
 	baseURL, err := url.Parse("https://example.com/gallery/index.html")
 	if err != nil {
 		t.Fatal(err)
@@ -317,7 +317,7 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 	server := newSampleServer(t, "structured", DefaultUserAgent)
 	defer server.Close()
 
-	result, err := Crawler{NoMedia: true}.Crawl(context.Background(), server.URL)
+	result, err := Crawler{}.Crawl(context.Background(), server.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,7 +367,7 @@ func TestCrawlReturnsStructuredResults(t *testing.T) {
 		t.Fatalf("ignored /cdn-cgi link was included in crawl results")
 	}
 	if _, ok := byURL[server.URL+"/brochure.pdf"]; ok {
-		t.Fatalf("asset link was included in crawl results while NoMedia is enabled")
+		t.Fatalf("asset link was included in crawl results by default")
 	}
 }
 
@@ -424,6 +424,7 @@ func TestCrawlReportsProgress(t *testing.T) {
 
 	var progressEvents []Progress
 	_, err := Crawler{
+		Media: true,
 		OnProgress: func(progress Progress) {
 			progressEvents = append(progressEvents, progress)
 		},
@@ -648,7 +649,7 @@ func TestCrawlSeedPathScopeAppliesOnlyToAnchorLinks(t *testing.T) {
 	}))
 	defer server.Close()
 
-	result, err := Crawler{}.Crawl(context.Background(), server.URL+"/about/")
+	result, err := Crawler{Media: true}.Crawl(context.Background(), server.URL+"/about/")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -737,7 +738,7 @@ func TestCrawlAdoptsFinalURLAsScopeAfterSeedRedirect(t *testing.T) {
 	}))
 	defer seedServer.Close()
 
-	result, err := Crawler{NoMedia: true}.Crawl(context.Background(), seedServer.URL)
+	result, err := Crawler{}.Crawl(context.Background(), seedServer.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -775,7 +776,7 @@ func TestCrawlResolvesLinksAgainstFinalURLAfterCrossDomainRedirect(t *testing.T)
 	}))
 	defer internalServer.Close()
 
-	result, err := Crawler{NoMedia: true}.Crawl(context.Background(), internalServer.URL)
+	result, err := Crawler{}.Crawl(context.Background(), internalServer.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -814,7 +815,7 @@ func TestCrawlDoesNotExtractLinksFromNotFoundResponses(t *testing.T) {
 	}))
 	defer server.Close()
 
-	result, err := Crawler{NoMedia: true}.Crawl(context.Background(), server.URL)
+	result, err := Crawler{}.Crawl(context.Background(), server.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -863,7 +864,7 @@ func TestCrawlIncludesMediaWithoutDeepCrawlingMedia(t *testing.T) {
 	}))
 	defer server.Close()
 
-	result, err := Crawler{}.Crawl(context.Background(), server.URL)
+	result, err := Crawler{Media: true}.Crawl(context.Background(), server.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -899,7 +900,7 @@ func TestCrawlRemembersImageWidthForWarnings(t *testing.T) {
 	}))
 	defer server.Close()
 
-	result, err := Crawler{}.Crawl(context.Background(), server.URL)
+	result, err := Crawler{Media: true}.Crawl(context.Background(), server.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -950,7 +951,7 @@ func TestCrawlMultiSegmentSeedIncludesDeepTraversalWhenNotSingle(t *testing.T) {
 	}))
 	defer server.Close()
 
-	result, err := Crawler{}.Crawl(context.Background(), server.URL+"/articles/post/")
+	result, err := Crawler{Media: true}.Crawl(context.Background(), server.URL+"/articles/post/")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1009,7 +1010,7 @@ func TestCrawlSingleReportsSeedAndDiscoveredLinksWithoutFollowing(t *testing.T) 
 	}))
 	defer server.Close()
 
-	result, err := Crawler{Single: true}.Crawl(context.Background(), server.URL+"/landing/")
+	result, err := Crawler{Media: true, Single: true}.Crawl(context.Background(), server.URL+"/landing/")
 	if err != nil {
 		t.Fatal(err)
 	}

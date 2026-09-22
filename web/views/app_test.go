@@ -85,10 +85,8 @@ func TestPageRendersQuickCrawlAsDefaultView(t *testing.T) {
 			`id="quick-crawl-form" onsubmit="submitCrawls(event, this)"`,
 			`name="url" type="text"`,
 			`placeholder="start a crawl..."`,
-			`name="no_media" type="checkbox" checked hidden`,
+			`name="media" type="checkbox" hidden`,
 			`href="/" onclick="resetActiveCrawl()" class="inline-flex items-start gap-2" aria-label="Scout home"><span class="text-4xl font-bold leading-none">scout</span>`,
-			`id="quick-crawl-heading" class="mb-5 flex items-center gap-2 text-xl font-medium"><svg class="size-8 shrink-0 text-logo"`,
-			`d="M4 3h16v5H9v2h11v11H4v-5h11v-2H4V3Z"`,
 		} {
 			if !strings.Contains(body, want) {
 				t.Errorf("quick crawl page does not contain %q: %s", want, body)

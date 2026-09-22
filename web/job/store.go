@@ -19,7 +19,7 @@ const (
 type Crawl struct {
 	ID        string
 	URL       string
-	NoMedia   bool
+	Media     bool
 	Status    Status
 	Progress  crawler.Progress
 	Result    *crawler.CrawlResult

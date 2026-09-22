@@ -17,10 +17,10 @@ Simple Go app for plain HTTP GET crawling of same-domain anchor and image URLs f
 go run ./cmd https://example.com
 ```
 
-Common media/document URLs (like PDFs and images) are included by default. To exclude them from a crawl:
+Common media/document URLs (like PDFs and images) are excluded by default. To include them in a crawl:
 
 ```sh
-go run ./cmd --no-media https://example.com
+go run ./cmd --media https://example.com
 ```
 
 To crawl the provided URL and check only links found on that page (without following links beyond that first level):
@@ -38,7 +38,7 @@ go run ./cmd --list https://example.com
 Combinations:
 
 ```sh
-go run ./cmd --no-media --list https://example.com
+go run ./cmd --media --list https://example.com
 ```
 
 ## Web app

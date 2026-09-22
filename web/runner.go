@@ -11,9 +11,9 @@ import (
 type crawlFunc func(context.Context, string, bool, func(crawler.Progress)) (crawler.CrawlResult, error)
 
 type crawlRequest struct {
-	id      string
-	url     string
-	noMedia bool
+	id    string
+	url   string
+	media bool
 }
 
 type Runner struct {
@@ -44,9 +44,9 @@ func newRunner(ctx context.Context, jobs *job.Store, workers int, timeout time.D
 	return runner
 }
 
-func (runner *Runner) Enqueue(id string, rawURL string, noMedia bool) bool {
+func (runner *Runner) Enqueue(id string, rawURL string, media bool) bool {
 	select {
-	case runner.queue <- crawlRequest{id: id, url: rawURL, noMedia: noMedia}:
+	case runner.queue <- crawlRequest{id: id, url: rawURL, media: media}:
 		return true
 	default:
 		return false
@@ -74,7 +74,7 @@ func (runner *Runner) run(parent context.Context, request crawlRequest) {
 	ctx, cancel := context.WithTimeout(parent, runner.timeout)
 	defer cancel()
 
-	result, err := runner.crawl(ctx, request.url, request.noMedia, func(progress crawler.Progress) {
+	result, err := runner.crawl(ctx, request.url, request.media, func(progress crawler.Progress) {
 		runner.jobs.Update(request.id, func(crawl *job.Crawl) {
 			crawl.Progress = progress
 			crawl.UpdatedAt = time.Now().UTC()
@@ -94,9 +94,9 @@ func (runner *Runner) run(parent context.Context, request crawlRequest) {
 	})
 }
 
-func runCrawler(ctx context.Context, rawURL string, noMedia bool, onProgress func(crawler.Progress)) (crawler.CrawlResult, error) {
+func runCrawler(ctx context.Context, rawURL string, media bool, onProgress func(crawler.Progress)) (crawler.CrawlResult, error) {
 	return crawler.Crawler{
-		NoMedia:    noMedia,
+		Media:      media,
 		OnProgress: onProgress,
 	}.Crawl(ctx, rawURL)
 }

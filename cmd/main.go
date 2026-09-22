@@ -13,12 +13,12 @@ import (
 )
 
 func main() {
-	noMedia := flag.Bool("no-media", false, "exclude common media and document URLs (pdf/images/video/audio) from results")
+	media := flag.Bool("media", false, "include common media and document URLs (pdf/images/video/audio) in results")
 	single := flag.Bool("single", false, "crawl the provided URL and check only links discovered on that page (no deeper traversal)")
 	list := flag.Bool("list", false, "show all links, not just warning links")
 	showProgress := flag.Bool("progress", true, "show live crawl progress on stderr")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: scout [--no-media] [--single] [--list] [--progress=false] <url>")
+		fmt.Fprintln(os.Stderr, "usage: scout [--media] [--single] [--list] [--progress=false] <url>")
 		flag.PrintDefaults()
 	}
 	flag.CommandLine.Parse(os.Args[1:])
@@ -30,7 +30,7 @@ func main() {
 
 	progress := newProgressLine(os.Stderr, *showProgress)
 	result, err := crawler.Crawler{
-		NoMedia:    *noMedia,
+		Media:      *media,
 		Single:     *single,
 		OnProgress: progress.Update,
 	}.Crawl(context.Background(), flag.Arg(0))

@@ -83,10 +83,10 @@ templ Page(crawls []job.Crawl) {
 					error.replaceChildren();
 					form.classList.add("htmx-request");
 					if (submitButton) submitButton.disabled = true;
-					const noMedia = form.elements.no_media.checked;
+					const media = form.elements.media.checked;
 					const outcomes = await Promise.all(addresses.map(async (address) => {
 						const body = new URLSearchParams({ url: address });
-						if (noMedia) body.set("no_media", "on");
+						if (media) body.set("media", "on");
 						try {
 							const response = await fetch("/crawls", {
 								method: "POST",
@@ -234,8 +234,8 @@ templ CrawlForm() {
 			</div>
 		</div>
 		<label class="flex cursor-pointer items-start gap-3 text-sm">
-			<input name="no_media" type="checkbox" checked class="mt-0.5 size-4 accent-ink"/>
-			<span><span class="font-medium">Exclude media</span><span class="mt-1 block text-ink/65">Skip common image, video, audio, and document URLs.</span></span>
+			<input name="media" type="checkbox" class="mt-0.5 size-4 accent-ink"/>
+			<span><span class="font-medium">Include media</span><span class="mt-1 block text-ink/65">Check common image, video, audio, and document URLs.</span></span>
 		</label>
 		<div id="form-error" aria-live="polite"></div>
 	</form>
@@ -263,7 +263,7 @@ templ ResultsEmptyState(crawls []job.Crawl) {
 						<option value={ crawl.URL }></option>
 					}
 				</datalist>
-				<input name="no_media" type="checkbox" checked hidden/>
+				<input name="media" type="checkbox" hidden/>
 				<div id="form-error" class="mt-3" aria-live="polite"></div>
 			</form>
 		</div>
