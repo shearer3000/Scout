@@ -11,6 +11,12 @@
 ```
 Simple Go app for plain HTTP GET crawling of same-domain anchor and image URLs found in a web page and prints their status codes, response types, response times, overall crawl time, and summary counts by HTTP status class.
 
+Scout identifies its requests with this HTTP header:
+
+```http
+User-Agent: Scout Crawler
+```
+
 ## Usage
 
 By default, media/documents are skipped and only bad links are listed. Flags can be combined:
@@ -44,15 +50,7 @@ go generate ./...
 ```
 
 
-Scout identifies its requests with this HTTP header:
-
-```http
-User-Agent: Scout Crawler
-```
-
-
-
-## ideas
+## 💡 ideas
 * webapp UI harness "scout.app" (interactive progress updates via htmx, to contrast with SPAs)
 * support  JS-rendered SPA content: github.com/chromedp/chromedp
 * report on "heavy" images - needa sampling strategy rather than exhaustive check of every sourcset variation?
