@@ -35,6 +35,14 @@ Bad links are listed by default. To include all discovered links in the report:
 go run ./cmd --list https://example.com
 ```
 
+To print a flat, alphabetically sorted sitemap of the starting URL and all discovered page links within its crawl scope:
+
+```sh
+go run ./cmd --sitemap https://example.com
+```
+
+Sitemap output contains one URL per line, with duplicates removed and parent URLs before their descendants. URLs containing a query string (`?`) or jump link/fragment (`#`) are omitted, not shortened. It replaces the status report and summary, includes broken page links, and excludes media/document URLs even when `--media` is supplied. Combine it with `--single` to limit discovery to the starting page, or `--progress=false` to disable progress on stderr. This option is CLI-only.
+
 Combinations:
 
 ```sh

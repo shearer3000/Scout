@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"scout/crawler"
@@ -16,9 +18,10 @@ func main() {
 	media := flag.Bool("media", false, "include common media and document URLs (pdf/images/video/audio) in results")
 	single := flag.Bool("single", false, "crawl the provided URL and check only links discovered on that page (no deeper traversal)")
 	list := flag.Bool("list", false, "show all links, not just warning links")
+	sitemap := flag.Bool("sitemap", false, "print an alphabetically sorted list of page URLs only (excludes media, query strings, and fragments)")
 	showProgress := flag.Bool("progress", true, "show live crawl progress on stderr")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: scout [--media] [--single] [--list] [--progress=false] <url>")
+		fmt.Fprintln(os.Stderr, "usage: scout [--media] [--single] [--list] [--sitemap] [--progress=false] <url>")
 		flag.PrintDefaults()
 	}
 	flag.CommandLine.Parse(os.Args[1:])
@@ -30,7 +33,7 @@ func main() {
 
 	progress := newProgressLine(os.Stderr, *showProgress)
 	result, err := crawler.Crawler{
-		Media:      *media,
+		Media:      *media && !*sitemap,
 		Single:     *single,
 		OnProgress: progress.Update,
 	}.Crawl(context.Background(), flag.Arg(0))
@@ -38,6 +41,13 @@ func main() {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error crawling page: %v\n", err)
 		os.Exit(1)
+	}
+
+	if *sitemap {
+		for _, pageURL := range sitemapURLs(result) {
+			fmt.Println(pageURL)
+		}
+		return
 	}
 
 	links := reportLinks(result, *list || *single)
@@ -53,6 +63,24 @@ func main() {
 	}
 
 	fmt.Println(formatCrawlSummary(result))
+}
+
+func sitemapURLs(result crawler.CrawlResult) []string {
+	unique := make(map[string]bool, len(result.Links)+1)
+	unique[result.PageURL] = true
+	for _, link := range result.Links {
+		unique[link.URL] = true
+	}
+
+	urls := make([]string, 0, len(unique))
+	for pageURL := range unique {
+		if strings.ContainsAny(pageURL, "?#") {
+			continue
+		}
+		urls = append(urls, pageURL)
+	}
+	sort.Strings(urls)
+	return urls
 }
 
 func reportLinks(result crawler.CrawlResult, list bool) []crawler.LinkResult {

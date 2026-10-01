@@ -1,12 +1,95 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
 
 	"scout/crawler"
 )
+
+func TestSitemapURLs(t *testing.T) {
+	result := crawler.CrawlResult{
+		PageURL: "https://example.com/",
+		Links: []crawler.LinkResult{
+			{URL: "https://example.com/z/", StatusCode: 404},
+			{URL: "https://example.com/a/deeper/", StatusCode: 200},
+			{URL: "https://example.com/a/", StatusCode: 200},
+			{URL: "https://example.com/", StatusCode: 200},
+			{URL: "https://example.com/a/", StatusCode: 200},
+			{URL: "https://example.com/search/?q=test", StatusCode: 200},
+			{URL: "https://example.com/jump/#section", StatusCode: 200},
+			{URL: "https://example.com/both/?q=test#section", StatusCode: 200},
+			{URL: "https://example.com/empty-query/?", StatusCode: 200},
+			{URL: "https://example.com/empty-fragment/#", StatusCode: 200},
+		},
+	}
+
+	got := strings.Join(sitemapURLs(result), "\n")
+	want := "https://example.com/\nhttps://example.com/a/\nhttps://example.com/a/deeper/\nhttps://example.com/z/"
+	if got != want {
+		t.Fatalf("sitemapURLs() = %q, want %q", got, want)
+	}
+}
+
+func TestSitemapURLsIncludesSeedWithoutLinks(t *testing.T) {
+	got := sitemapURLs(crawler.CrawlResult{PageURL: "https://example.com/"})
+	if len(got) != 1 || got[0] != "https://example.com/" {
+		t.Fatalf("sitemapURLs() = %v, want only the seed URL", got)
+	}
+}
+
+func TestSitemapURLsFiltersSeedSuffixes(t *testing.T) {
+	for _, suffix := range []string{"?q=test", "#section", "?q=test#section", "?", "#"} {
+		t.Run(suffix, func(t *testing.T) {
+			got := sitemapURLs(crawler.CrawlResult{PageURL: "https://example.com/" + suffix})
+			if len(got) != 0 {
+				t.Fatalf("sitemapURLs() = %v, want no URLs", got)
+			}
+		})
+	}
+}
+
+func TestSitemapURLsPreservesEncodedPathCharacters(t *testing.T) {
+	pageURL := "https://example.com/encoded%3Fand%23/"
+	got := sitemapURLs(crawler.CrawlResult{PageURL: pageURL})
+	if len(got) != 1 || got[0] != pageURL {
+		t.Fatalf("sitemapURLs() = %v, want %s", got, pageURL)
+	}
+}
+
+func TestSitemapCLI(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Content-Type", "text/html")
+		switch request.URL.Path {
+		case "/scope/":
+			writer.Write([]byte(`<a href="/scope/z/">Z</a><a href="/scope/about/">About</a><a href="/scope/about/">About again</a><a href="/outside/">Outside</a><a href="/scope/photo.jpg">Photo</a><img src="/scope/image.png"><a href="/scope/search/?q=test">Search</a><a href="/scope/jump/#section">Jump</a><a href="/scope/about/#section">About section</a>`))
+		case "/scope/about/":
+			writer.Write([]byte(`<a href="/scope/about/team/">Team</a>`))
+		case "/scope/z/":
+			writer.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	command := exec.Command("go", "run", ".", "--sitemap", "--media", "--list", "--progress=false", server.URL+"/scope")
+	var stdout, stderr strings.Builder
+	command.Stdout = &stdout
+	command.Stderr = &stderr
+	if err := command.Run(); err != nil {
+		t.Fatalf("sitemap command failed: %v\n%s", err, stderr.String())
+	}
+	want := server.URL + "/scope/\n" + server.URL + "/scope/about/\n" + server.URL + "/scope/about/team/\n" + server.URL + "/scope/z/\n"
+	if stdout.String() != want {
+		t.Fatalf("sitemap output = %q, want %q", stdout.String(), want)
+	}
+	if stderr.String() != "" {
+		t.Fatalf("sitemap stderr = %q, want empty", stderr.String())
+	}
+}
 
 func TestFormatLinkStatusHeader(t *testing.T) {
 	got := formatLinkStatusHeader()
