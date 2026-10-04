@@ -34,20 +34,6 @@ go run ./cmd --media --list https://example.com  # Combine flags
 
 `--sitemap` is CLI-only and replaces the report/summary with unique, in-scope page URLs, one per line, sorted alphabetically (parents first). It includes broken links but omits query/fragment URLs and media/documents, even with `--media`; add `--single` to limit discovery to the starting page.
 
-`--scrape` is CLI-only and writes a JSON array to `YYYY-MMM-dd-scrape.json` in the current directory, using the local date (for example, `2026-Oct-05-scrape.json`). It prints the filename instead of the normal report and overwrites an existing file with the same name. Records include the starting page and unique, in-scope page links, sorted by URL. Media/documents are excluded even with `--media`; `--single` includes the starting page and its directly discovered links. `--scrape` cannot be combined with `--sitemap`.
-
-Each record has `url` (root-relative, preserving query strings and fragments), `name` (the first H1's text), `title` (the content of `<meta name="title">`, not the HTML `<title>`), and `description` (the content of `<meta name="description">`). Missing values are empty strings; failed or non-HTML pages have empty metadata. Only successfully fetched HTML is parsed. For example:
-
-```json
-[
-     {
-          "url": "/about/",
-          "name": "About Us",
-          "title": "About Example",
-          "description": "Learn about Example."
-     }
-]
-```
 
 ## Web app
 
