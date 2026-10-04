@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -19,9 +21,10 @@ func main() {
 	single := flag.Bool("single", false, "crawl the provided URL and check only links discovered on that page (no deeper traversal)")
 	list := flag.Bool("list", false, "show all links, not just warning links")
 	sitemap := flag.Bool("sitemap", false, "print an alphabetically sorted list of page URLs only (excludes media, query strings, and fragments)")
+	scrape := flag.Bool("scrape", false, "write page metadata to YYYY-MMM-dd-scrape.json with root-relative URLs")
 	showProgress := flag.Bool("progress", true, "show live crawl progress on stderr")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: scout [--media] [--single] [--list] [--sitemap] [--progress=false] <url>")
+		fmt.Fprintln(os.Stderr, "usage: scout [--media] [--single] [--list] [--sitemap | --scrape] [--progress=false] <url>")
 		flag.PrintDefaults()
 	}
 	flag.CommandLine.Parse(os.Args[1:])
@@ -31,16 +34,38 @@ func main() {
 		os.Exit(1)
 	}
 
+	if *scrape && *sitemap {
+		fmt.Fprintln(os.Stderr, "error: --scrape and --sitemap cannot be combined")
+		os.Exit(1)
+	}
+
+	pages := make([]crawler.Page, 0)
+	var onPage func(crawler.Page)
+	if *scrape {
+		onPage = func(page crawler.Page) { pages = append(pages, page) }
+	}
+
 	progress := newProgressLine(os.Stderr, *showProgress)
 	result, err := crawler.Crawler{
-		Media:      *media && !*sitemap,
+		Media:      *media && !*sitemap && !*scrape,
 		Single:     *single,
 		OnProgress: progress.Update,
+		OnPage:     onPage,
 	}.Crawl(context.Background(), flag.Arg(0))
 	progress.Done()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error crawling page: %v\n", err)
 		os.Exit(1)
+	}
+
+	if *scrape {
+		filename, err := writeScrape(pages, time.Now())
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error writing scrape file: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println(filename)
+		return
 	}
 
 	if *sitemap {
@@ -63,6 +88,46 @@ func main() {
 	}
 
 	fmt.Println(formatCrawlSummary(result))
+}
+
+func scrapePages(pages []crawler.Page) ([]crawler.Page, error) {
+	unique := make(map[string]crawler.Page, len(pages))
+	for _, page := range pages {
+		pageURL, err := url.Parse(page.URL)
+		if err != nil {
+			return nil, err
+		}
+		pageURL.Scheme = ""
+		pageURL.Host = ""
+		pageURL.User = nil
+		if pageURL.Path == "" {
+			pageURL.Path = "/"
+		}
+		page.URL = pageURL.String()
+		unique[page.URL] = page
+	}
+	result := make([]crawler.Page, 0, len(unique))
+	for _, page := range unique {
+		result = append(result, page)
+	}
+	sort.Slice(result, func(first, second int) bool { return result[first].URL < result[second].URL })
+	return result, nil
+}
+
+func writeScrape(pages []crawler.Page, date time.Time) (string, error) {
+	pages, err := scrapePages(pages)
+	if err != nil {
+		return "", err
+	}
+	data, err := json.MarshalIndent(pages, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	filename := date.Format("2006-Jan-02") + "-scrape.json"
+	if err := os.WriteFile(filename, append(data, '\n'), 0644); err != nil {
+		return "", err
+	}
+	return filename, nil
 }
 
 func sitemapURLs(result crawler.CrawlResult) []string {

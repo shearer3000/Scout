@@ -14,6 +14,76 @@ import (
 	"time"
 )
 
+func TestExtractPageMetadata(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		body string
+		want Page
+	}{
+		{
+			name: "metadata and nested heading",
+			body: `<title>Not the meta title</title><meta content=" Meta &amp; Title " name="TITLE"><meta name="description" content=" A description "><h1> Hello <span>world &amp; friends</span> </h1><h1>Ignored</h1><meta name="title" content="Ignored">`,
+			want: Page{URL: "https://example.com/", Name: "Hello world & friends", Title: "Meta & Title", Description: "A description"},
+		},
+		{
+			name: "missing metadata",
+			body: `<title>No fallback</title><p>No heading</p>`,
+			want: Page{URL: "https://example.com/"},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := extractPageMetadata(strings.NewReader(test.body), test.want.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != test.want {
+				t.Fatalf("metadata = %#v, want %#v", got, test.want)
+			}
+		})
+	}
+}
+
+func TestCrawlPageMetadata(t *testing.T) {
+	requests := make(map[string]int)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		requests[request.URL.Path]++
+		writer.Header().Set("Content-Type", "text/html")
+		switch request.URL.Path {
+		case "/scope/":
+			writer.Write([]byte(`<h1>Home</h1><a href="child/">Child</a><a href="child/">Duplicate</a><a href="/outside/">Outside</a><a href="image.jpg">Image</a>`))
+		case "/scope/child/":
+			writer.Write([]byte(`<h1>Child</h1><a href="deep/">Deep</a>`))
+		case "/scope/child/deep/":
+			writer.Write([]byte(`<h1>Deep</h1><a href="missing/">Missing</a>`))
+		default:
+			writer.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	var pages []Page
+	_, err := (Crawler{OnPage: func(page Page) { pages = append(pages, page) }}).Crawl(context.Background(), server.URL+"/scope/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Page{
+		{URL: server.URL + "/scope/", Name: "Home"},
+		{URL: server.URL + "/scope/child/", Name: "Child"},
+		{URL: server.URL + "/scope/child/deep/", Name: "Deep"},
+		{URL: server.URL + "/scope/child/deep/missing/"},
+	}
+	if !reflect.DeepEqual(pages, want) {
+		t.Fatalf("pages = %#v, want %#v", pages, want)
+	}
+	if len(requests) != len(want) {
+		t.Fatalf("requests = %v, want only page URLs", requests)
+	}
+	for pageURL, count := range requests {
+		if count != 1 {
+			t.Fatalf("%s requested %d times, want once", pageURL, count)
+		}
+	}
+}
+
 func TestExtractLinks(t *testing.T) {
 	baseURL, err := url.Parse("https://example.com/docs/index.html")
 	if err != nil {

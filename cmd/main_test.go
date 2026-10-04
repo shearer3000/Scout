@@ -1,15 +1,129 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"scout/crawler"
 )
+
+func TestScrapePages(t *testing.T) {
+	got, err := scrapePages([]crawler.Page{
+		{URL: "https://example.com/z/", Name: "Z"},
+		{URL: "https://example.com"},
+		{URL: "https://example.com/a%20b/?q=hello%20world#section", Name: "Encoded"},
+		{URL: "https://example.com/z/", Name: "Z"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []crawler.Page{
+		{URL: "/"},
+		{URL: "/a%20b/?q=hello%20world#section", Name: "Encoded"},
+		{URL: "/z/", Name: "Z"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("scrapePages() = %#v, want %#v", got, want)
+	}
+}
+
+func TestScrapeCLI(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Content-Type", "text/html")
+		switch request.URL.Path {
+		case "/scope/":
+			writer.Write([]byte(`<meta name="title" content="Home title"><meta name="description" content="Home description"><h1>Home <span>&amp; friends</span></h1><a href="child/">Child</a><a href="child/">Duplicate</a><a href="image.jpg">Image</a><a href="/outside/">Outside</a>`))
+		case "/scope/child/":
+			writer.Write([]byte(`<title>No fallback</title><h1>Child</h1><a href="deep/">Deep</a>`))
+		case "/scope/child/deep/":
+			writer.Write([]byte(`<p>No metadata</p>`))
+		default:
+			t.Errorf("unexpected request: %s", request.URL.Path)
+			writer.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	binary := filepath.Join(t.TempDir(), "scout.exe")
+	build := exec.Command("go", "build", "-o", binary, ".")
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build failed: %v\n%s", err, output)
+	}
+	for _, single := range []bool{false, true} {
+		name := "recursive"
+		if single {
+			name = "single"
+		}
+		t.Run(name, func(t *testing.T) {
+			args := []string{"--scrape", "--media", "--list", "--progress=false"}
+			if single {
+				args = append(args, "--single")
+			}
+			args = append(args, server.URL+"/scope")
+			command := exec.Command(binary, args...)
+			command.Dir = t.TempDir()
+			var stdout, stderr strings.Builder
+			command.Stdout = &stdout
+			command.Stderr = &stderr
+			before := time.Now().Format("2006-Jan-02") + "-scrape.json"
+			if err := command.Run(); err != nil {
+				t.Fatalf("scrape failed: %v\n%s", err, stderr.String())
+			}
+			after := time.Now().Format("2006-Jan-02") + "-scrape.json"
+			filename := strings.TrimSpace(stdout.String())
+			if filename != before && filename != after {
+				t.Fatalf("filename = %q, want %q or %q", filename, before, after)
+			}
+			if stderr.String() != "" {
+				t.Fatalf("stderr = %q, want empty", stderr.String())
+			}
+			data, err := os.ReadFile(filepath.Join(command.Dir, filename))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []crawler.Page
+			decoder := json.NewDecoder(strings.NewReader(string(data)))
+			decoder.DisallowUnknownFields()
+			if err := decoder.Decode(&got); err != nil {
+				t.Fatal(err)
+			}
+			want := []crawler.Page{
+				{URL: "/scope/", Name: "Home & friends", Title: "Home title", Description: "Home description"},
+				{URL: "/scope/child/", Name: "Child"},
+			}
+			if !single {
+				want = append(want, crawler.Page{URL: "/scope/child/deep/"})
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("scraped pages = %#v, want %#v", got, want)
+			}
+			var records []map[string]string
+			if err := json.Unmarshal(data, &records); err != nil {
+				t.Fatal(err)
+			}
+			for _, record := range records {
+				if len(record) != 4 {
+					t.Fatalf("record = %v, want exactly four fields", record)
+				}
+			}
+		})
+	}
+	t.Run("conflicting output flags", func(t *testing.T) {
+		command := exec.Command(binary, "--scrape", "--sitemap", server.URL+"/scope/")
+		output, err := command.CombinedOutput()
+		if err == nil || !strings.Contains(string(output), "cannot be combined") {
+			t.Fatalf("error = %v, output = %s, want conflicting flag error", err, output)
+		}
+	})
+}
 
 func TestSitemapURLs(t *testing.T) {
 	result := crawler.CrawlResult{

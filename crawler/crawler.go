@@ -93,6 +93,14 @@ type Crawler struct {
 	Media      bool
 	Single     bool
 	OnProgress func(Progress)
+	OnPage     func(Page)
+}
+
+type Page struct {
+	URL         string `json:"url"`
+	Name        string `json:"name"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
 }
 
 type CrawlResult struct {
@@ -541,6 +549,10 @@ func shouldExcludeHref(rawHref string, includeMedia bool) bool {
 func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, scopeURL *url.URL, adoptFinalScope bool) (LinkResult, []extractedLink, *url.URL) {
 	start := time.Now()
 	result := LinkResult{URL: rawURL}
+	page := Page{URL: rawURL}
+	if crawler.OnPage != nil && !crawler.isAssetURL(rawURL) {
+		defer func() { crawler.OnPage(page) }()
+	}
 
 	response, err := crawler.getPage(ctx, rawURL)
 	if err != nil {
@@ -574,6 +586,14 @@ func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, scopeUR
 		return result, nil, scopeURL
 	}
 
+	if crawler.OnPage != nil {
+		page, err = extractPageMetadata(bytes.NewReader(body), rawURL)
+		if err != nil {
+			result.Err = err
+			return result, nil, scopeURL
+		}
+	}
+
 	links, err := extractLinkReferences(bytes.NewReader(body), response.Request.URL, crawler.includeMedia())
 	if err != nil {
 		result.Err = err
@@ -591,6 +611,63 @@ func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, scopeUR
 	}
 
 	return result, inScopeLinks, scopeURL
+}
+
+func extractPageMetadata(reader io.Reader, pageURL string) (Page, error) {
+	page := Page{URL: pageURL}
+	document, err := html.Parse(reader)
+	if err != nil {
+		return page, err
+	}
+
+	var headingFound, titleFound, descriptionFound bool
+	var headingText func(*html.Node) string
+	headingText = func(node *html.Node) string {
+		if node.Type == html.TextNode {
+			return node.Data
+		}
+		if node.Type == html.ElementNode && (node.Data == "script" || node.Data == "style") {
+			return ""
+		}
+		var text strings.Builder
+		for child := node.FirstChild; child != nil; child = child.NextSibling {
+			text.WriteString(headingText(child))
+		}
+		return text.String()
+	}
+	var walk func(*html.Node)
+	walk = func(node *html.Node) {
+		if node.Type == html.ElementNode {
+			if node.Data == "h1" && !headingFound {
+				page.Name = strings.Join(strings.Fields(headingText(node)), " ")
+				headingFound = true
+			}
+			if node.Data == "meta" {
+				var name, content string
+				for _, attribute := range node.Attr {
+					switch attribute.Key {
+					case "name":
+						name = strings.ToLower(strings.TrimSpace(attribute.Val))
+					case "content":
+						content = strings.TrimSpace(attribute.Val)
+					}
+				}
+				if name == "title" && !titleFound {
+					page.Title = content
+					titleFound = true
+				}
+				if name == "description" && !descriptionFound {
+					page.Description = content
+					descriptionFound = true
+				}
+			}
+		}
+		for child := node.FirstChild; child != nil; child = child.NextSibling {
+			walk(child)
+		}
+	}
+	walk(document)
+	return page, nil
 }
 
 func responseMediaType(response *http.Response) string {
