@@ -17,7 +17,7 @@ import (
 )
 
 type enqueuer interface {
-	Enqueue(id string, rawURL string, media bool) bool
+	Enqueue(id string, rawURL string, media bool, single bool) bool
 }
 
 type Server struct {
@@ -55,7 +55,7 @@ func (server *Server) createCrawl(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	server.startCrawl(w, r, rawURL, r.Form.Has("media"))
+	server.startCrawl(w, r, rawURL, r.Form.Has("media"), r.Form.Has("single"))
 }
 
 func (server *Server) replayCrawl(w http.ResponseWriter, r *http.Request) {
@@ -69,15 +69,16 @@ func (server *Server) replayCrawl(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	server.startCrawl(w, r, source.URL, source.Media)
+	server.startCrawl(w, r, source.URL, source.Media, source.Single)
 }
 
-func (server *Server) startCrawl(w http.ResponseWriter, r *http.Request, rawURL string, media bool) {
+func (server *Server) startCrawl(w http.ResponseWriter, r *http.Request, rawURL string, media bool, single bool) {
 	now := time.Now().UTC()
 	crawl := job.Crawl{
 		ID:        uuid.NewString(),
 		URL:       rawURL,
 		Media:     media,
+		Single:    single,
 		Status:    job.StatusQueued,
 		CreatedAt: now,
 		UpdatedAt: now,
@@ -86,7 +87,7 @@ func (server *Server) startCrawl(w http.ResponseWriter, r *http.Request, rawURL 
 		http.Error(w, "Unable to create crawl", http.StatusInternalServerError)
 		return
 	}
-	if !server.runner.Enqueue(crawl.ID, crawl.URL, crawl.Media) {
+	if !server.runner.Enqueue(crawl.ID, crawl.URL, crawl.Media, crawl.Single) {
 		server.jobs.Update(crawl.ID, func(crawl *job.Crawl) {
 			crawl.Status = job.StatusFailed
 			crawl.Error = "The crawl queue is full."

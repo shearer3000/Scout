@@ -20,6 +20,7 @@ type Crawl struct {
 	ID        string
 	URL       string
 	Media     bool
+	Single    bool
 	Status    Status
 	Progress  crawler.Progress
 	Result    *crawler.CrawlResult

@@ -16,16 +16,18 @@ import (
 )
 
 type recordingEnqueuer struct {
-	id    string
-	url   string
-	media bool
-	calls int
+	id     string
+	url    string
+	media  bool
+	single bool
+	calls  int
 }
 
-func (queue *recordingEnqueuer) Enqueue(id string, rawURL string, media bool) bool {
+func (queue *recordingEnqueuer) Enqueue(id string, rawURL string, media bool, single bool) bool {
 	queue.id = id
 	queue.url = rawURL
 	queue.media = media
+	queue.single = single
 	queue.calls++
 	return true
 }
@@ -34,7 +36,7 @@ func TestCreateCrawlReturnsAcceptedTemplFragment(t *testing.T) {
 	jobs := job.NewStore()
 	queue := &recordingEnqueuer{}
 	handler := NewServer(jobs, queue, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	form := url.Values{"url": {"https://example.com/docs"}, "media": {"on"}}
+	form := url.Values{"url": {"https://example.com/docs"}, "media": {"on"}, "single": {"on"}}
 	request := httptest.NewRequest(http.MethodPost, "/crawls", strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	response := httptest.NewRecorder()
@@ -47,8 +49,8 @@ func TestCreateCrawlReturnsAcceptedTemplFragment(t *testing.T) {
 	if uuid.Validate(queue.id) != nil {
 		t.Fatalf("queued ID %q is not a UUID", queue.id)
 	}
-	if queue.url != "https://example.com/docs" || !queue.media || queue.calls != 1 {
-		t.Fatalf("queued request = (%q, %t, %d calls), want URL, media, one call", queue.url, queue.media, queue.calls)
+	if queue.url != "https://example.com/docs" || !queue.media || !queue.single || queue.calls != 1 {
+		t.Fatalf("queued request = (%q, %t, %t, %d calls), want URL, media, single, one call", queue.url, queue.media, queue.single, queue.calls)
 	}
 	if response.Header().Get("Location") != "/crawls/"+queue.id {
 		t.Fatalf("Location = %q, want crawl resource", response.Header().Get("Location"))
@@ -61,7 +63,7 @@ func TestCreateCrawlReturnsAcceptedTemplFragment(t *testing.T) {
 	}
 
 	stored, exists := jobs.Get(queue.id)
-	if !exists || stored.URL != queue.url || !stored.Media || stored.Status != job.StatusQueued {
+	if !exists || stored.URL != queue.url || !stored.Media || !stored.Single || stored.Status != job.StatusQueued {
 		t.Fatalf("stored crawl = %+v, exists = %t", stored, exists)
 	}
 }
@@ -78,7 +80,7 @@ func TestCreateCrawlDefaultsToHTTPS(t *testing.T) {
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("status = %d, want %d; body = %s", response.Code, http.StatusAccepted, response.Body.String())
 	}
-	if queue.url != "https://example.com" || queue.media || queue.calls != 1 {
+	if queue.url != "https://example.com" || queue.media || queue.single || queue.calls != 1 {
 		t.Fatalf("queued request = (%q, %d calls), want HTTPS URL and one call", queue.url, queue.calls)
 	}
 }
@@ -110,6 +112,7 @@ func TestReplayCrawlCreatesFreshJobWithOriginalSettings(t *testing.T) {
 		ID:     sourceID,
 		URL:    "https://example.com/docs",
 		Media:  true,
+		Single: true,
 		Status: job.StatusCompleted,
 	})
 	queue := &recordingEnqueuer{}
@@ -124,11 +127,11 @@ func TestReplayCrawlCreatesFreshJobWithOriginalSettings(t *testing.T) {
 	if uuid.Validate(queue.id) != nil || queue.id == sourceID {
 		t.Fatalf("queued ID %q is not a fresh UUID", queue.id)
 	}
-	if queue.url != "https://example.com/docs" || !queue.media || queue.calls != 1 {
-		t.Fatalf("queued request = (%q, %t, %d calls), want original settings and one call", queue.url, queue.media, queue.calls)
+	if queue.url != "https://example.com/docs" || !queue.media || !queue.single || queue.calls != 1 {
+		t.Fatalf("queued request = (%q, %t, %t, %d calls), want original settings and one call", queue.url, queue.media, queue.single, queue.calls)
 	}
 	stored, exists := jobs.Get(queue.id)
-	if !exists || stored.Status != job.StatusQueued || stored.Result != nil || stored.Error != "" {
+	if !exists || !stored.Single || stored.Status != job.StatusQueued || stored.Result != nil || stored.Error != "" {
 		t.Fatalf("replayed crawl = %+v, exists = %t", stored, exists)
 	}
 	if !strings.Contains(response.Body.String(), queue.id) || !strings.Contains(response.Body.String(), "queued") {

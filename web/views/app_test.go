@@ -25,6 +25,8 @@ func TestCrawlFormAcceptsMultipleAddresses(t *testing.T) {
 		`<textarea id="url" name="url"`,
 		`input.split(/[\s,]+/)`,
 		`form.requestSubmit();`,
+		`const single = form.elements.single?.checked ?? false;`,
+		`if (single) body.set("single", "on");`,
 		`aria-keyshortcuts="Control+Enter Meta+Enter"`,
 	} {
 		if !strings.Contains(body, want) {
@@ -33,6 +35,27 @@ func TestCrawlFormAcceptsMultipleAddresses(t *testing.T) {
 	}
 	if strings.Contains(body, `<form id="crawl-form" onsubmit="submitCrawls(event, this)" class="space-y-7"><div><label for="url"`) && !strings.Contains(body, `<textarea id="url" name="url"`) {
 		t.Errorf("modal crawl form does not contain its multi-line URL input: %s", body)
+	}
+}
+
+func TestCrawlFormSingleOptionIsUncheckedBelowMedia(t *testing.T) {
+	var rendered bytes.Buffer
+	if err := CrawlForm().Render(context.Background(), &rendered); err != nil {
+		t.Fatalf("render form: %v", err)
+	}
+
+	body := rendered.String()
+	mediaIndex := strings.Index(body, `name="media"`)
+	singleIndex := strings.Index(body, `name="single"`)
+	if mediaIndex < 0 || singleIndex <= mediaIndex {
+		t.Fatalf("single option must follow media option: %s", body)
+	}
+	inputEnd := strings.Index(body[singleIndex:], ">")
+	if inputEnd < 0 || strings.Contains(body[singleIndex:singleIndex+inputEnd], "checked") {
+		t.Fatalf("single option must be unchecked by default: %s", body)
+	}
+	if !strings.Contains(body, `type="checkbox"`) || !strings.Contains(body, "only check links on this page") {
+		t.Fatalf("single option is missing its checkbox or label: %s", body)
 	}
 }
 

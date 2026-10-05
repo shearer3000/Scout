@@ -14,19 +14,19 @@ func TestRunnerCompletesCrawlWithSettingsAndProgress(t *testing.T) {
 	defer cancel()
 	jobs := job.NewStore()
 	now := time.Now().UTC()
-	jobs.Create(job.Crawl{ID: "crawl-id", URL: "https://example.com/", Media: true, Status: job.StatusQueued, CreatedAt: now, UpdatedAt: now})
+	jobs.Create(job.Crawl{ID: "crawl-id", URL: "https://example.com/", Media: true, Single: true, Status: job.StatusQueued, CreatedAt: now, UpdatedAt: now})
 	finished := make(chan struct{})
 
-	runner := newRunner(ctx, jobs, 1, time.Minute, func(_ context.Context, rawURL string, media bool, onProgress func(crawler.Progress)) (crawler.CrawlResult, error) {
-		if rawURL != "https://example.com/" || !media {
-			t.Errorf("crawl arguments = (%q, %t), want URL and media", rawURL, media)
+	runner := newRunner(ctx, jobs, 1, time.Minute, func(_ context.Context, rawURL string, media bool, single bool, onProgress func(crawler.Progress)) (crawler.CrawlResult, error) {
+		if rawURL != "https://example.com/" || !media || !single {
+			t.Errorf("crawl arguments = (%q, %t, %t), want URL, media and single", rawURL, media, single)
 		}
 		onProgress(crawler.Progress{Checked: 2, Queued: 1, Found: 3})
 		close(finished)
 		return crawler.CrawlResult{PageURL: rawURL, Links: []crawler.LinkResult{{URL: rawURL, StatusCode: 200}}}, nil
 	})
 
-	if !runner.Enqueue("crawl-id", "https://example.com/", true) {
+	if !runner.Enqueue("crawl-id", "https://example.com/", true, true) {
 		t.Fatal("Enqueue() = false, want true")
 	}
 	select {

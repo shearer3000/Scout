@@ -84,9 +84,11 @@ templ Page(crawls []job.Crawl) {
 					form.classList.add("htmx-request");
 					if (submitButton) submitButton.disabled = true;
 					const media = form.elements.media.checked;
+					const single = form.elements.single?.checked ?? false;
 					const outcomes = await Promise.all(addresses.map(async (address) => {
 						const body = new URLSearchParams({ url: address });
 						if (media) body.set("media", "on");
+						if (single) body.set("single", "on");
 						try {
 							const response = await fetch("/crawls", {
 								method: "POST",
@@ -211,7 +213,7 @@ templ Page(crawls []job.Crawl) {
 					<button type="button" onclick="closeCrawlModal()" aria-label="Close" title="Close" class="absolute right-4 top-4 z-10 grid size-9 place-items-center rounded-md text-ink/55 hover:bg-stone-200 hover:text-ink active:bg-stone-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25">
 						<svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
 					</button>
-					<div class="flex flex-1 items-center px-6 py-16">@CrawlForm()</div>
+					<div class="flex flex-1 items-center min-h-0 overflow-y-auto px-6 py-12">@CrawlForm()</div>
 					<div class="flex min-h-12 items-center justify-end gap-4 border-t border-line px-6 py-3 sm:px-10">
 						<span class="font-mono text-xs text-ink/50"><kbd class="rounded-sm px-1.5 py-0.5 font-inherit ring-1 ring-inset ring-ink/20">ctrl/⌘ + enter</kbd> submit</span>
 						<span class="font-mono text-xs text-ink/50"><kbd class="rounded-sm px-1.5 py-0.5 font-inherit ring-1 ring-inset ring-ink/20">esc</kbd> close</span>
@@ -233,10 +235,16 @@ templ CrawlForm() {
 				</button>
 			</div>
 		</div>
-		<label class="flex cursor-pointer items-start gap-3 text-sm">
-			<input name="media" type="checkbox" class="mt-0.5 size-4 accent-ink"/>
-			<span><span class="font-medium">Include media</span><span class="mt-1 block text-ink/65">Check common image, video, audio, and document URLs.</span></span>
-		</label>
+		<div class="space-y-4">
+			<label class="flex cursor-pointer items-start gap-3 text-sm">
+				<input name="media" type="checkbox" class="mt-0.5 size-4 accent-ink"/>
+				<span><span class="font-medium">Include media</span><span class="mt-1 block text-ink/65">Check common image, video, audio, and document URLs.</span></span>
+			</label>
+			<label class="flex cursor-pointer items-start gap-3 text-sm">
+				<input name="single" type="checkbox" class="mt-0.5 size-4 accent-ink"/>
+				<span class="font-medium">only check links on this page</span>
+			</label>
+		</div>
 		<div id="form-error" aria-live="polite"></div>
 	</form>
 }
