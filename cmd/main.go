@@ -75,7 +75,7 @@ func main() {
 		return
 	}
 
-	links := reportLinks(result, *list || *single)
+	links := reportLinks(result, *list)
 
 	fmt.Println(formatLinkStatusHeader())
 	for _, link := range links {

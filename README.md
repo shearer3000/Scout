@@ -32,6 +32,10 @@ go run ./cmd --progress=false https://example.com # Hide stderr progress
 go run ./cmd --media --list https://example.com  # Combine flags
 ```
 
+`--media` includes same-host `src` URLs from images, video, audio, and `<source>` tags inside video/audio, including assets outside the starting page's path. Image `srcset` URLs are not scanned. Use `--list` to show successful assets as well as warnings.
+
+`--single` processes only the supplied page. Its directly linked URLs are fetched to check status, speed, and size, but their HTML is not processed for further links or page metadata. With `--scrape --single`, only the supplied page's metadata is saved.
+
 `--sitemap` is CLI-only and replaces the report/summary with unique, in-scope page URLs, one per line, sorted alphabetically (parents first). It includes broken links but omits query/fragment URLs and media/documents, even with `--media`; add `--single` to limit discovery to the starting page.
 
 

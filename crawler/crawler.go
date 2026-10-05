@@ -175,9 +175,6 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 		if currentURL == seedURL && finalURL != nil {
 			scopeURL = finalURL
 		}
-		if crawler.Single && currentURL != seedURL {
-			links = nil
-		}
 		fetched[currentURL] = pageResult
 		if currentLink, ok := linksByURL[currentURL]; ok {
 			mergeLinkMetadata(currentLink, pageResult)
@@ -410,24 +407,27 @@ func extractLinkReferences(reader io.Reader, baseURL *url.URL, includeMedia bool
 	walk(document)
 
 	if includeMedia {
-		for _, imageLink := range extractImageLinks(document, baseURL) {
-			if seen[imageLink.URL] {
+		for _, mediaLink := range extractMediaLinks(document, baseURL) {
+			if seen[mediaLink.URL] {
 				continue
 			}
 
-			seen[imageLink.URL] = true
-			links = append(links, imageLink)
+			seen[mediaLink.URL] = true
+			links = append(links, mediaLink)
 		}
 	}
 
 	return links, nil
 }
 
-func extractImageLinks(document *html.Node, baseURL *url.URL) []extractedLink {
+func extractMediaLinks(document *html.Node, baseURL *url.URL) []extractedLink {
 	var links []extractedLink
 	var walk func(*html.Node)
 	walk = func(node *html.Node) {
-		if node.Type == html.ElementNode && node.Data == "img" {
+		isMediaTag := node.Data == "img" || node.Data == "video" || node.Data == "audio"
+		isMediaSource := node.Data == "source" && node.Parent != nil &&
+			(node.Parent.Data == "video" || node.Parent.Data == "audio")
+		if node.Type == html.ElementNode && (isMediaTag || isMediaSource) {
 			for _, attribute := range node.Attr {
 				if attribute.Key != "src" {
 					continue
@@ -438,12 +438,12 @@ func extractImageLinks(document *html.Node, baseURL *url.URL) []extractedLink {
 					continue
 				}
 
-				imageURL, err := url.Parse(trimmedSource)
+				mediaURL, err := url.Parse(trimmedSource)
 				if err != nil {
 					continue
 				}
 
-				resolvedURL := baseURL.ResolveReference(imageURL)
+				resolvedURL := baseURL.ResolveReference(mediaURL)
 				links = append(links, extractedLink{
 					URL:            resolvedURL.String(),
 					SourceSetWidth: sourceSetWidthFromQuery(trimmedSource),
@@ -550,7 +550,8 @@ func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, scopeUR
 	start := time.Now()
 	result := LinkResult{URL: rawURL}
 	page := Page{URL: rawURL}
-	if crawler.OnPage != nil && !crawler.isAssetURL(rawURL) {
+	processPage := !crawler.Single || adoptFinalScope
+	if processPage && crawler.OnPage != nil && !crawler.isAssetURL(rawURL) {
 		defer func() { crawler.OnPage(page) }()
 	}
 
@@ -583,6 +584,10 @@ func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, scopeUR
 	}
 
 	if result.ResponseType != "" && result.ResponseType != "text/html" {
+		return result, nil, scopeURL
+	}
+
+	if !processPage {
 		return result, nil, scopeURL
 	}
 

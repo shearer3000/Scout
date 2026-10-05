@@ -151,7 +151,7 @@ func TestExtractLinksIncludesAnchorMediaWhenEnabled(t *testing.T) {
 	}
 }
 
-func TestExtractLinksIncludesImageURLsAndIgnoresSourceTagsWhenEnabled(t *testing.T) {
+func TestExtractLinksIncludesImageURLsAndIgnoresSourceSetsWhenEnabled(t *testing.T) {
 	baseURL, err := url.Parse("https://example.com/gallery/index.html")
 	if err != nil {
 		t.Fatal(err)
@@ -185,6 +185,40 @@ func TestExtractLinksIncludesImageURLsAndIgnoresSourceTagsWhenEnabled(t *testing
 
 	if !reflect.DeepEqual(links, want) {
 		t.Fatalf("links = %#v, want %#v", links, want)
+	}
+}
+
+func TestExtractLinksIncludesAudioVideoURLsWhenEnabled(t *testing.T) {
+	baseURL, err := url.Parse("https://example.com/gallery/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	document := `<html><body>
+		<video><source src="/media/oidfpw1u/websiteheader_1080p.mp4#t=1" type="video/mp4"></video>
+		<video src="clip.webm"></video>
+		<audio><source src="sound.mp3" type="audio/mpeg"></audio>
+		<audio src="/media/sound.wav"></audio>
+		<picture><source srcset="ignored.webp 200w"><img src="poster.jpg"></picture>
+	</body></html>`
+	for _, includeMedia := range []bool{false, true} {
+		links, err := extractLinks(strings.NewReader(document), baseURL, includeMedia)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want []string
+		if includeMedia {
+			want = []string{
+				"https://example.com/media/oidfpw1u/websiteheader_1080p.mp4#t=1",
+				"https://example.com/gallery/clip.webm",
+				"https://example.com/gallery/sound.mp3",
+				"https://example.com/media/sound.wav",
+				"https://example.com/gallery/poster.jpg",
+			}
+		}
+		if len(links) != len(want) || (includeMedia && !reflect.DeepEqual(links, want)) {
+			t.Fatalf("includeMedia = %t: links = %#v, want %#v", includeMedia, links, want)
+		}
 	}
 }
 
@@ -955,6 +989,58 @@ func TestCrawlIncludesMediaWithoutDeepCrawlingMedia(t *testing.T) {
 	}
 }
 
+func TestCrawlIncludesVideoSourceWithoutDeepCrawlingMedia(t *testing.T) {
+	assetRequests := 0
+	childRequests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/about/":
+			response.Header().Set("Content-Type", "text/html")
+			_, _ = response.Write([]byte(`<html><body><video>
+				<source src="/media/oidfpw1u/websiteheader_1080p.mp4#t=1" type="video/mp4">
+				<source src="https://other.example.com/external.mp4" type="video/mp4">
+			</video></body></html>`))
+		case "/media/oidfpw1u/websiteheader_1080p.mp4":
+			assetRequests++
+			if request.URL.Fragment != "" || strings.Contains(request.RequestURI, "#") {
+				t.Errorf("fragment was sent in request: %q", request.RequestURI)
+			}
+			response.Header().Set("Content-Type", "text/html")
+			_, _ = response.Write([]byte(`<html><body><a href="/about/child">Child</a></body></html>`))
+		case "/about/child":
+			childRequests++
+		default:
+			http.NotFound(response, request)
+		}
+	}))
+	defer server.Close()
+
+	for _, includeMedia := range []bool{false, true} {
+		result, err := (Crawler{Media: includeMedia}).Crawl(context.Background(), server.URL+"/about/")
+		if err != nil {
+			t.Fatal(err)
+		}
+		byURL := result.ByURL()
+		assetURL := server.URL + "/media/oidfpw1u/websiteheader_1080p.mp4#t=1"
+		asset, found := byURL[assetURL]
+		if found != includeMedia {
+			t.Fatalf("includeMedia = %t: video source found = %t", includeMedia, found)
+		}
+		if includeMedia && asset.StatusCode != http.StatusOK {
+			t.Fatalf("video status = %d, want 200", asset.StatusCode)
+		}
+		if _, found := byURL["https://other.example.com/external.mp4"]; found {
+			t.Fatal("external video source was included")
+		}
+		if _, found := byURL[server.URL+"/about/child"]; found {
+			t.Fatal("video source was deep crawled")
+		}
+	}
+	if assetRequests != 1 || childRequests != 0 {
+		t.Fatalf("asset requests = %d, child requests = %d, want 1 and 0", assetRequests, childRequests)
+	}
+}
+
 func TestCrawlRemembersImageWidthForWarnings(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
@@ -1080,12 +1166,18 @@ func TestCrawlSingleReportsSeedAndDiscoveredLinksWithoutFollowing(t *testing.T) 
 	}))
 	defer server.Close()
 
-	result, err := Crawler{Media: true, Single: true}.Crawl(context.Background(), server.URL+"/landing/")
+	var processedPages []string
+	result, err := (Crawler{Media: true, Single: true, OnPage: func(page Page) {
+		processedPages = append(processedPages, page.URL)
+	}}).Crawl(context.Background(), server.URL+"/landing/")
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	seedURL := server.URL + "/landing/"
+	if !reflect.DeepEqual(processedPages, []string{seedURL}) {
+		t.Fatalf("processed pages = %#v, want only %q", processedPages, seedURL)
+	}
 	if result.PageURL != seedURL {
 		t.Fatalf("PageURL = %q, want %q", result.PageURL, seedURL)
 	}

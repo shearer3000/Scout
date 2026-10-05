@@ -97,10 +97,9 @@ func TestScrapeCLI(t *testing.T) {
 			}
 			want := []crawler.Page{
 				{URL: "/scope/", Name: "Home & friends", Title: "Home title", Description: "Home description"},
-				{URL: "/scope/child/", Name: "Child"},
 			}
 			if !single {
-				want = append(want, crawler.Page{URL: "/scope/child/deep/"})
+				want = append(want, crawler.Page{URL: "/scope/child/", Name: "Child"}, crawler.Page{URL: "/scope/child/deep/"})
 			}
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("scraped pages = %#v, want %#v", got, want)
@@ -280,6 +279,59 @@ func TestFormatStatusSummary(t *testing.T) {
 	want := "2xx\t3\n3xx\t4\n4xx\t1\n5xx\t2\nOther\t5\nSlow\t2\nOversize\t1"
 	if got != want {
 		t.Fatalf("formatStatusSummary() = %q, want %q", got, want)
+	}
+}
+
+func TestMediaCLIOnlyListsSuccessfulAssetsWithList(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/scope/":
+			writer.Header().Set("Content-Type", "text/html")
+			_, _ = writer.Write([]byte(`<video><source src="/media/ok.mp4#t=1"><source src="/media/missing.mp4"></video>`))
+		case "/media/ok.mp4":
+			writer.Header().Set("Content-Type", "video/mp4")
+			_, _ = writer.Write([]byte("video"))
+		default:
+			http.NotFound(writer, request)
+		}
+	}))
+	defer server.Close()
+
+	binary := filepath.Join(t.TempDir(), "scout.exe")
+	build := exec.Command("go", "build", "-o", binary, ".")
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build failed: %v\n%s", err, output)
+	}
+	for _, test := range []struct {
+		name   string
+		single bool
+		list   bool
+	}{
+		{name: "recursive warnings"},
+		{name: "single warnings", single: true},
+		{name: "recursive list", list: true},
+		{name: "single list", single: true, list: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			args := []string{"--media", "--progress=false"}
+			if test.single {
+				args = append(args, "--single")
+			}
+			if test.list {
+				args = append(args, "--list")
+			}
+			args = append(args, server.URL+"/scope/")
+			output, err := exec.Command(binary, args...).CombinedOutput()
+			if err != nil {
+				t.Fatalf("crawl failed: %v\n%s", err, output)
+			}
+			if found := strings.Contains(string(output), server.URL+"/media/ok.mp4#t=1\t"); found != test.list {
+				t.Fatalf("successful media listed = %t, want %t\n%s", found, test.list, output)
+			}
+			if !strings.Contains(string(output), server.URL+"/media/missing.mp4\t") {
+				t.Fatalf("missing media warning not listed\n%s", output)
+			}
+		})
 	}
 }
 
