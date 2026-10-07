@@ -100,6 +100,8 @@ func scrapePages(pages []crawler.Page) ([]crawler.Page, error) {
 		pageURL.Scheme = ""
 		pageURL.Host = ""
 		pageURL.User = nil
+		pageURL.RawQuery = ""
+		pageURL.ForceQuery = false
 		if pageURL.Path == "" {
 			pageURL.Path = "/"
 		}

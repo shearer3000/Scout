@@ -19,15 +19,19 @@ func TestScrapePages(t *testing.T) {
 	got, err := scrapePages([]crawler.Page{
 		{URL: "https://example.com/z/", Name: "Z"},
 		{URL: "https://example.com"},
+		{URL: "https://example.com?sub-range=root"},
 		{URL: "https://example.com/a%20b/?q=hello%20world#section", Name: "Encoded"},
 		{URL: "https://example.com/z/", Name: "Z"},
+		{URL: "https://example.com/z/?sub-range=first", Name: "First"},
+		{URL: "https://example.com/z/?sub-range=second", Name: "Second"},
+		{URL: "https://example.com/z/?", Name: "Z"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []crawler.Page{
 		{URL: "/"},
-		{URL: "/a%20b/?q=hello%20world#section", Name: "Encoded"},
+		{URL: "/a%20b/#section", Name: "Encoded"},
 		{URL: "/z/", Name: "Z"},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -40,7 +44,7 @@ func TestScrapeCLI(t *testing.T) {
 		writer.Header().Set("Content-Type", "text/html")
 		switch request.URL.Path {
 		case "/scope/":
-			writer.Write([]byte(`<meta name="title" content="Home title"><meta name="description" content="Home description"><h1>Home <span>&amp; friends</span></h1><a href="child/">Child</a><a href="child/">Duplicate</a><a href="image.jpg">Image</a><a href="/outside/">Outside</a>`))
+			writer.Write([]byte(`<meta name="title" content="Home title"><meta name="description" content="Home description"><h1>Home <span>&amp; friends</span></h1><a href="child/">Child</a><a href="child/">Duplicate</a><a href="child/?sub-range=first">First variant</a><a href="child/?sub-range=second">Second variant</a><a href="image.jpg">Image</a><a href="/outside/">Outside</a>`))
 		case "/scope/child/":
 			writer.Write([]byte(`<title>No fallback</title><h1>Child</h1><a href="deep/">Deep</a>`))
 		case "/scope/child/deep/":
