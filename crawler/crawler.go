@@ -88,12 +88,13 @@ var imageBreakpointSizeThresholdKB = map[int]int64{
 }
 
 type Crawler struct {
-	Client     *http.Client
-	UserAgent  string
-	Media      bool
-	Single     bool
-	OnProgress func(Progress)
-	OnPage     func(Page)
+	Client      *http.Client
+	UserAgent   string
+	Media       bool
+	Single      bool
+	IgnoreQuery bool
+	OnProgress  func(Progress)
+	OnPage      func(Page)
 }
 
 type Page struct {
@@ -150,11 +151,13 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 	start := time.Now()
 
 	normalizeURLPathTrailingSlash(pageURL)
+	normalizeCrawlURL(pageURL, crawler.IgnoreQuery)
 
 	seedURL := pageURL.String()
 	fetched := make(map[string]LinkResult)
 	visited := make(map[string]bool)
 	linksByURL := make(map[string]*LinkResult)
+	linksByFetchURL := make(map[string][]*LinkResult)
 	var linkOrder []string
 	queue := []string{seedURL}
 	queued := map[string]bool{seedURL: true}
@@ -176,7 +179,7 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 			scopeURL = finalURL
 		}
 		fetched[currentURL] = pageResult
-		if currentLink, ok := linksByURL[currentURL]; ok {
+		for _, currentLink := range linksByFetchURL[currentURL] {
 			mergeLinkMetadata(currentLink, pageResult)
 		}
 
@@ -189,23 +192,33 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 		}
 
 		for _, link := range links {
+			linkURL, err := url.Parse(link.URL)
+			if err != nil {
+				continue
+			}
+			normalizeCrawlURL(linkURL, crawler.IgnoreQuery)
+			fetchURL := linkURL.String()
+			if crawler.IgnoreQuery {
+				link.URL = fetchURL
+			}
 			linkResult, ok := linksByURL[link.URL]
 			if !ok {
 				linkResult = &LinkResult{URL: link.URL, SourceSetWidth: link.SourceSetWidth}
-				if fetchedResult, ok := fetched[link.URL]; ok {
+				if fetchedResult, ok := fetched[fetchURL]; ok {
 					mergeLinkMetadata(linkResult, fetchedResult)
 				}
 
 				linksByURL[link.URL] = linkResult
+				linksByFetchURL[fetchURL] = append(linksByFetchURL[fetchURL], linkResult)
 				linkOrder = append(linkOrder, link.URL)
 			} else if link.SourceSetWidth != 0 && linkResult.SourceSetWidth == 0 {
 				linkResult.SourceSetWidth = link.SourceSetWidth
 			}
 
 			addBacklink(linkResult, currentURL)
-			if !visited[link.URL] && !queued[link.URL] {
-				queue = append(queue, link.URL)
-				queued[link.URL] = true
+			if !visited[fetchURL] && !queued[fetchURL] {
+				queue = append(queue, fetchURL)
+				queued[fetchURL] = true
 			}
 		}
 		crawler.reportProgress(len(fetched), len(queue), len(linksByURL))
@@ -777,6 +790,15 @@ func addBacklink(link *LinkResult, backlink string) {
 	}
 
 	link.Backlinks = append(link.Backlinks, backlink)
+}
+
+func normalizeCrawlURL(pageURL *url.URL, ignoreQuery bool) {
+	pageURL.Fragment = ""
+	pageURL.RawFragment = ""
+	if ignoreQuery {
+		pageURL.RawQuery = ""
+		pageURL.ForceQuery = false
+	}
 }
 
 func normalizeURLPathTrailingSlash(pageURL *url.URL) {

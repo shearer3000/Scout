@@ -25,13 +25,14 @@ func TestScrapePages(t *testing.T) {
 		{URL: "https://example.com/z/?sub-range=first", Name: "First"},
 		{URL: "https://example.com/z/?sub-range=second", Name: "Second"},
 		{URL: "https://example.com/z/?", Name: "Z"},
+		{URL: "https://example.com/z/#fragment"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []crawler.Page{
 		{URL: "/"},
-		{URL: "/a%20b/#section", Name: "Encoded"},
+		{URL: "/a%20b/", Name: "Encoded"},
 		{URL: "/z/", Name: "Z"},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -41,10 +42,15 @@ func TestScrapePages(t *testing.T) {
 
 func TestScrapeCLI(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.URL.RawQuery != "" {
+			t.Errorf("scrape fetched query variant: %s", request.URL)
+			writer.WriteHeader(http.StatusNotFound)
+			return
+		}
 		writer.Header().Set("Content-Type", "text/html")
 		switch request.URL.Path {
 		case "/scope/":
-			writer.Write([]byte(`<meta name="title" content="Home title"><meta name="description" content="Home description"><h1>Home <span>&amp; friends</span></h1><a href="child/">Child</a><a href="child/">Duplicate</a><a href="child/?sub-range=first">First variant</a><a href="child/?sub-range=second">Second variant</a><a href="image.jpg">Image</a><a href="/outside/">Outside</a>`))
+			writer.Write([]byte(`<meta name="title" content="Home title"><meta name="description" content="Home description"><h1>Home <span>&amp; friends</span></h1><a href="child/">Child</a><a href="child/">Duplicate</a><a href="child/#section">Fragment</a><a href="child/?sub-range=first">First variant</a><a href="child/?sub-range=second">Second variant</a><a href="image.jpg">Image</a><a href="/outside/">Outside</a>`))
 		case "/scope/child/":
 			writer.Write([]byte(`<title>No fallback</title><h1>Child</h1><a href="deep/">Deep</a>`))
 		case "/scope/child/deep/":
@@ -71,7 +77,7 @@ func TestScrapeCLI(t *testing.T) {
 			if single {
 				args = append(args, "--single")
 			}
-			args = append(args, server.URL+"/scope")
+			args = append(args, server.URL+"/scope?sub-range=seed#section")
 			command := exec.Command(binary, args...)
 			command.Dir = t.TempDir()
 			var stdout, stderr strings.Builder

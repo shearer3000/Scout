@@ -47,10 +47,11 @@ func main() {
 
 	progress := newProgressLine(os.Stderr, *showProgress)
 	result, err := crawler.Crawler{
-		Media:      *media && !*sitemap && !*scrape,
-		Single:     *single,
-		OnProgress: progress.Update,
-		OnPage:     onPage,
+		Media:       *media && !*sitemap && !*scrape,
+		Single:      *single,
+		IgnoreQuery: *scrape,
+		OnProgress:  progress.Update,
+		OnPage:      onPage,
 	}.Crawl(context.Background(), flag.Arg(0))
 	progress.Done()
 	if err != nil {
@@ -102,11 +103,15 @@ func scrapePages(pages []crawler.Page) ([]crawler.Page, error) {
 		pageURL.User = nil
 		pageURL.RawQuery = ""
 		pageURL.ForceQuery = false
+		pageURL.Fragment = ""
+		pageURL.RawFragment = ""
 		if pageURL.Path == "" {
 			pageURL.Path = "/"
 		}
 		page.URL = pageURL.String()
-		unique[page.URL] = page
+		if _, exists := unique[page.URL]; !exists {
+			unique[page.URL] = page
+		}
 	}
 	result := make([]crawler.Page, 0, len(unique))
 	for _, page := range unique {

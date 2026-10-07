@@ -36,6 +36,8 @@ go run ./cmd --media --list https://example.com  # Combine flags
 
 `--single` processes only the supplied page. Its directly linked URLs are fetched to check status, speed, and size, but their HTML is not processed for further links or page metadata. With `--scrape --single`, only the supplied page's metadata is saved.
 
+`--scrape` treats each URL path as one page: all query strings and fragments are removed before queueing, including those on the starting URL. Each path is fetched once and exported as a root-relative URL without a query or fragment. Query-dependent pages (for example, `?page=2` or `?id=123`) are not exported separately. Ordinary crawls preserve query variants as distinct pages and retain original fragment URLs in link reports, but fragment variants share one fetch.
+
 `--sitemap` is CLI-only and replaces the report/summary with unique, in-scope page URLs, one per line, sorted alphabetically (parents first). It includes broken links but omits query/fragment URLs and media/documents, even with `--media`; add `--single` to limit discovery to the starting page.
 
 

@@ -84,6 +84,85 @@ func TestCrawlPageMetadata(t *testing.T) {
 	}
 }
 
+func TestCrawlURLIdentity(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		ignoreQuery bool
+		wantLinks   int
+	}{
+		{name: "ordinary crawl", wantLinks: 5},
+		{name: "path-only scrape", ignoreQuery: true, wantLinks: 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			requests := make(map[string]int)
+			server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+				requests[request.URL.String()]++
+				writer.Header().Set("Content-Type", "text/html")
+				if request.URL.Path == "/" {
+					writer.Write([]byte(`<a href="child/">Child</a><a href="child/#one">One</a><a href="child/#two">Two</a><a href="child/?q=one">Query</a><a href="child/?q=two#three">Query fragment</a>`))
+				}
+			}))
+			defer server.Close()
+			var pages []Page
+			result, err := (Crawler{
+				IgnoreQuery: test.ignoreQuery,
+				OnPage:      func(page Page) { pages = append(pages, page) },
+			}).Crawl(context.Background(), server.URL+"/#seed")
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := map[string]int{"/": 1, "/child/": 1}
+			if !test.ignoreQuery {
+				want["/child/?q=one"] = 1
+				want["/child/?q=two"] = 1
+			}
+			if !reflect.DeepEqual(requests, want) {
+				t.Fatalf("requests = %v, want %v", requests, want)
+			}
+			if result.PageURL != server.URL+"/" || len(result.Links) != test.wantLinks || len(pages) != len(want) {
+				t.Fatalf("result = %#v, pages = %#v, want normalized seed, %d report URLs, and %d metadata records", result, pages, test.wantLinks, len(want))
+			}
+			for _, link := range result.Links {
+				if link.StatusCode != http.StatusOK {
+					t.Fatalf("link = %#v, want shared successful fetch metadata", link)
+				}
+			}
+		})
+	}
+}
+
+func TestCrawlFragmentAliasesReuseFetchedMetadata(t *testing.T) {
+	requests := make(map[string]int)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		requests[request.URL.Path]++
+		writer.Header().Set("Content-Type", "text/html")
+		switch request.URL.Path {
+		case "/":
+			writer.Write([]byte(`<a href="missing/#one">One</a><a href="missing/#two">Two</a><a href="sibling/">Sibling</a>`))
+		case "/sibling/":
+			writer.Write([]byte(`<a href="/missing/#later">Later</a>`))
+		default:
+			writer.WriteHeader(http.StatusNotFound)
+			writer.Write([]byte("missing"))
+		}
+	}))
+	defer server.Close()
+	result, err := Crawl(context.Background(), server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if requests["/missing/"] != 1 || len(result.Links) != 4 {
+		t.Fatalf("requests = %v, links = %#v, want one fetch per path and original report URLs", requests, result.Links)
+	}
+	byURL := result.ByURL()
+	for _, fragment := range []string{"one", "two", "later"} {
+		link := byURL[server.URL+"/missing/#"+fragment]
+		if link.StatusCode != http.StatusNotFound || link.ResponseType != "text/html" || link.ResponseSize != 7 || !link.HasWarning() {
+			t.Fatalf("link = %#v, want reused 404 response metadata", link)
+		}
+	}
+}
+
 func TestExtractLinks(t *testing.T) {
 	baseURL, err := url.Parse("https://example.com/docs/index.html")
 	if err != nil {
