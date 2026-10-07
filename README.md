@@ -26,7 +26,7 @@ go run ./cmd https://example.com                 # Crawl pages
 go run ./cmd --media https://example.com         # Include media/documents
 go run ./cmd --single https://example.com/about/ # Check only this page's links
 go run ./cmd --list https://example.com          # List all links
-go run ./cmd --sitemap https://example.com       # Print a sorted sitemap
+go run ./cmd --sitemap https://example.com       # Save a sorted sitemap as text
 go run ./cmd --scrape https://example.com        # Save page metadata as JSON
 go run ./cmd --progress=false https://example.com # Hide stderr progress
 go run ./cmd --media --list https://example.com  # Combine flags
@@ -38,7 +38,7 @@ go run ./cmd --media --list https://example.com  # Combine flags
 
 `--scrape` treats each URL path as one page: all query strings and fragments are removed before queueing, including those on the starting URL. Each path is fetched once and exported as a root-relative URL without a query or fragment. Query-dependent pages (for example, `?page=2` or `?id=123`) are not exported separately. Ordinary crawls preserve query variants as distinct pages and retain original fragment URLs in link reports, but fragment variants share one fetch.
 
-`--sitemap` is CLI-only and replaces the report/summary with unique, in-scope page URLs, one per line, sorted alphabetically (parents first). It includes broken links but omits query/fragment URLs and media/documents, even with `--media`; add `--single` to limit discovery to the starting page.
+`--sitemap` is CLI-only and writes unique, in-scope page URLs to `YYYY-MMM-dd-sitemap.txt` in the current directory, one per line, sorted alphabetically (parents first). Like `--scrape`, it prints the filename instead of the report/summary and overwrites that day's file on subsequent runs. It includes broken links but omits query/fragment URLs and media/documents, even with `--media`; add `--single` to limit discovery to the starting page.
 
 
 ## Web app

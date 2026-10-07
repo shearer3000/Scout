@@ -184,6 +184,42 @@ func TestSitemapURLsPreservesEncodedPathCharacters(t *testing.T) {
 	}
 }
 
+func TestWriteSitemap(t *testing.T) {
+	t.Chdir(t.TempDir())
+	date := time.Date(2026, time.October, 8, 12, 0, 0, 0, time.Local)
+	result := crawler.CrawlResult{
+		PageURL: "https://example.com/",
+		Links: []crawler.LinkResult{
+			{URL: "https://example.com/z/"},
+			{URL: "https://example.com/a/"},
+			{URL: "https://example.com/a/"},
+			{URL: "https://example.com/a/?q=variant"},
+		},
+	}
+	filename, err := writeSitemap(result, date)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filename != "2026-Oct-08-sitemap.txt" {
+		t.Fatalf("filename = %q, want dated sitemap filename", filename)
+	}
+	data, err := os.ReadFile(filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "https://example.com/\nhttps://example.com/a/\nhttps://example.com/z/\n"
+	if string(data) != want {
+		t.Fatalf("sitemap file = %q, want %q", data, want)
+	}
+	nextDate := date.AddDate(0, 0, 1)
+	if err := os.Mkdir("2026-Oct-09-sitemap.txt", 0755); err != nil {
+		t.Fatal(err)
+	}
+	if filename, err := writeSitemap(result, nextDate); err == nil || filename != "" {
+		t.Fatalf("filename = %q, error = %v, want write failure", filename, err)
+	}
+}
+
 func TestSitemapCLI(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		writer.Header().Set("Content-Type", "text/html")
@@ -198,16 +234,32 @@ func TestSitemapCLI(t *testing.T) {
 	}))
 	defer server.Close()
 
-	command := exec.Command("go", "run", ".", "--sitemap", "--media", "--list", "--progress=false", server.URL+"/scope")
+	binary := filepath.Join(t.TempDir(), "scout.exe")
+	build := exec.Command("go", "build", "-o", binary, ".")
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build failed: %v\n%s", err, output)
+	}
+	command := exec.Command(binary, "--sitemap", "--media", "--list", "--progress=false", server.URL+"/scope")
+	command.Dir = t.TempDir()
 	var stdout, stderr strings.Builder
 	command.Stdout = &stdout
 	command.Stderr = &stderr
+	before := time.Now().Format("2006-Jan-02") + "-sitemap.txt"
 	if err := command.Run(); err != nil {
 		t.Fatalf("sitemap command failed: %v\n%s", err, stderr.String())
 	}
+	after := time.Now().Format("2006-Jan-02") + "-sitemap.txt"
+	filename := strings.TrimSpace(stdout.String())
+	if filename != before && filename != after {
+		t.Fatalf("sitemap output = %q, want dated filename", stdout.String())
+	}
+	data, err := os.ReadFile(filepath.Join(command.Dir, filename))
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := server.URL + "/scope/\n" + server.URL + "/scope/about/\n" + server.URL + "/scope/about/team/\n" + server.URL + "/scope/z/\n"
-	if stdout.String() != want {
-		t.Fatalf("sitemap output = %q, want %q", stdout.String(), want)
+	if string(data) != want {
+		t.Fatalf("sitemap file = %q, want %q", data, want)
 	}
 	if stderr.String() != "" {
 		t.Fatalf("sitemap stderr = %q, want empty", stderr.String())

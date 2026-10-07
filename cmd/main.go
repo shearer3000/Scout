@@ -20,7 +20,7 @@ func main() {
 	media := flag.Bool("media", false, "include common media and document URLs (pdf/images/video/audio) in results")
 	single := flag.Bool("single", false, "crawl the provided URL and check only links discovered on that page (no deeper traversal)")
 	list := flag.Bool("list", false, "show all links, not just warning links")
-	sitemap := flag.Bool("sitemap", false, "print an alphabetically sorted list of page URLs only (excludes media, query strings, and fragments)")
+	sitemap := flag.Bool("sitemap", false, "write sorted page URLs to YYYY-MMM-dd-sitemap.txt (excludes media, query strings, and fragments)")
 	scrape := flag.Bool("scrape", false, "write page metadata to YYYY-MMM-dd-scrape.json with root-relative URLs")
 	showProgress := flag.Bool("progress", true, "show live crawl progress on stderr")
 	flag.Usage = func() {
@@ -70,9 +70,12 @@ func main() {
 	}
 
 	if *sitemap {
-		for _, pageURL := range sitemapURLs(result) {
-			fmt.Println(pageURL)
+		filename, err := writeSitemap(result, time.Now())
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error writing sitemap file: %v\n", err)
+			os.Exit(1)
 		}
+		fmt.Println(filename)
 		return
 	}
 
@@ -132,6 +135,19 @@ func writeScrape(pages []crawler.Page, date time.Time) (string, error) {
 	}
 	filename := date.Format("2006-Jan-02") + "-scrape.json"
 	if err := os.WriteFile(filename, append(data, '\n'), 0644); err != nil {
+		return "", err
+	}
+	return filename, nil
+}
+
+func writeSitemap(result crawler.CrawlResult, date time.Time) (string, error) {
+	urls := sitemapURLs(result)
+	data := strings.Join(urls, "\n")
+	if len(urls) > 0 {
+		data += "\n"
+	}
+	filename := date.Format("2006-Jan-02") + "-sitemap.txt"
+	if err := os.WriteFile(filename, []byte(data), 0644); err != nil {
 		return "", err
 	}
 	return filename, nil
