@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/a-h/templ"
+
 	"scout/crawler"
 	"scout/web/job"
 )
@@ -73,10 +75,10 @@ func TestPageRendersPortraitCrawlModal(t *testing.T) {
 		`rounded-md`,
 		`backdrop:bg-[#00000020] backdrop:backdrop-blur-[2px]`,
 		`aria-label="Close" title="Close"`,
-		`flex flex-1 items-center`,
+		`flex flex-1 items-start min-h-0 overflow-y-auto px-6 pb-8 pt-16`,
 		`gap-4 border-t border-line px-6 py-3 sm:px-10`,
-		`<kbd class="rounded-sm px-1.5 py-0.5 font-inherit ring-1 ring-inset ring-ink/20">ctrl/⌘ + enter</kbd> submit`,
-		`<kbd class="rounded-sm px-1.5 py-0.5 font-inherit ring-1 ring-inset ring-ink/20">esc</kbd> close`,
+		`<kbd class="rounded-sm px-1.5 py-0.5 type-meta ring-1 ring-inset ring-ink/20">ctrl/⌘ + enter</kbd> submit`,
+		`<kbd class="rounded-sm px-1.5 py-0.5 type-meta ring-1 ring-inset ring-ink/20">esc</kbd> close`,
 		`required rows="9" aria-label="Website addresses" placeholder="Enter website addresses..."`,
 		`event.key === "Escape" && modal.open`,
 		`closeCrawlModal();`,
@@ -108,9 +110,9 @@ func TestPageRendersQuickCrawlAsDefaultView(t *testing.T) {
 			`bg-beta`,
 			`id="quick-crawl-form" onsubmit="submitCrawls(event, this)"`,
 			`name="url" type="text"`,
-			`placeholder="start a crawl..."`,
+			`placeholder="quick crawl..."`,
 			`name="media" type="checkbox" hidden`,
-			`href="/" onclick="resetActiveCrawl()" class="inline-flex items-center gap-2.5" aria-label="Scout home"><span class="font-serif text-[26px] font-medium leading-[1.2]">scout</span>`,
+			`href="/" onclick="resetActiveCrawl()" class="inline-flex items-center gap-2.5" aria-label="Scout home"><span class="font-display text-[26px] font-medium leading-[1.2]">scout</span>`,
 		} {
 			if !strings.Contains(body, want) {
 				t.Errorf("quick crawl page does not contain %q: %s", want, body)
@@ -129,11 +131,11 @@ func TestQuickCrawlRendersSubmitButton(t *testing.T) {
 	for _, want := range []string{
 		`<div class="relative"><input name="url"`,
 		`class="peer min-h-12 w-full`,
-		`py-3 pl-4 pr-14`,
+		`py-3 pl-4 pr-28`,
 		`type="submit" aria-label="Start crawl" title="Start crawl"`,
-		`absolute right-1.5 top-1/2 grid size-9 -translate-y-1/2`,
+		`absolute right-1.5 top-1/2 grid h-9 w-24 -translate-y-1/2`,
 		`peer-placeholder-shown:hidden`,
-		`<span class="submit-label font-mono text-xl leading-none in-[.htmx-request]:opacity-0" aria-hidden="true">→</span>`,
+		`<svg class="submit-label size-5 in-[.htmx-request]:opacity-0"`,
 		`<span class="submit-progress absolute inset-0 hidden items-center justify-center`,
 	} {
 		if !strings.Contains(body, want) {
@@ -176,7 +178,18 @@ func TestPageUsesTailwindStyling(t *testing.T) {
 	}
 	for _, want := range []string{
 		`<style type="text/tailwindcss">`,
-		`--font-serif: "Lora", serif;`,
+		`--font-content: "Geist", sans-serif;`,
+		`--font-system: "DM Mono", monospace;`,
+		`--font-display: "Lora", serif;`,
+		`@utility type-content`,
+		`font-family: var(--font-content);`,
+		`font-size: 0.875rem;`,
+		`line-height: 1.25rem;`,
+		`@utility type-meta`,
+		`font-family: var(--font-system);`,
+		`font-size: 0.75rem;`,
+		`line-height: 1rem;`,
+		`bg-surface type-content tracking-normal`,
 		`in-[.htmx-request]:opacity-0`,
 		`in-[.htmx-request]:inline-flex`,
 	} {
@@ -184,8 +197,77 @@ func TestPageUsesTailwindStyling(t *testing.T) {
 			t.Errorf("page is missing Tailwind styling %q", want)
 		}
 	}
-	if count := strings.Count(body, "font-serif text-[26px]"); count != 2 {
+	if count := strings.Count(body, "font-display text-[26px]"); count != 2 {
 		t.Errorf("serif heading count = %d, want 2", count)
+	}
+}
+
+func TestTypographyRolesAcrossViews(t *testing.T) {
+	crawl := job.Crawl{
+		ID: "123e4567-e89b-12d3-a456-426614174000", URL: "https://example.com/",
+		Status: job.StatusCompleted,
+		Result: &crawler.CrawlResult{Links: []crawler.LinkResult{
+			{URL: "https://example.com/page", StatusCode: 200, ResponseType: "text/html", Backlinks: []string{"https://example.com/"}},
+		}},
+	}
+	running := crawl
+	running.Status = job.StatusRunning
+	failed := crawl
+	failed.Status = job.StatusFailed
+	failed.Error = "Unable to crawl."
+	for _, test := range []struct {
+		name      string
+		component templ.Component
+		want      []string
+	}{
+		{"page", Page([]job.Crawl{crawl}), []string{
+			`lg:grid-cols-[350px_minmax(0,1fr)]`,
+			`--color-surface: #fafafa;`, `--color-action: #252525;`,
+			`--color-running: #39ff14;`, `--color-danger: #c5442d;`,
+			`type-content font-medium text-[#888]">Recent</h2>`,
+			`font-system text-[9px] font-medium leading-none text-white">beta</span>`,
+			`type-meta in-[.htmx-request]:inline-flex">Queuing...</span>`,
+		}},
+		{"empty", EmptyState(), []string{`type-content text-ink/45">No activity yet.</p>`}},
+		{"history", CrawlRow(crawl), []string{`truncate type-content font-medium">example.com</span>`, `gap-y-1 type-meta text-ink/40`}},
+		{"completed", CrawlResults(crawl), []string{
+			`type-content text-action"><span>Results</span><span class="type-meta`,
+			`truncate type-content font-medium">example.com</h1>`,
+			`<dt class="type-content text-ink/40">Checked</dt>`,
+			`<dd class="mt-1 type-meta font-medium">1</dd>`,
+			`<tr class="type-meta text-ink/40">`,
+			`type-meta text-ink/50">text/html</td>`,
+			`pl-9 pr-3 type-content text-ink`,
+		}},
+		{"running", CrawlResults(running), []string{`justify-between type-meta"><span>Crawling</span>`}},
+		{"failed", CrawlResults(failed), []string{`type-content text-danger">Unable to crawl.</p>`}},
+		{"backlinks", BacklinksRow(0, []string{"https://example.com/"}), []string{
+			`type-content text-ink/40">Backlinks</p>`, `truncate type-content text-ink/65">https://example.com/</span>`,
+		}},
+		{"validation", FormError("Invalid address."), []string{`type-content text-ink">Invalid address.</p>`}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var rendered bytes.Buffer
+			if err := test.component.Render(context.Background(), &rendered); err != nil {
+				t.Fatalf("render: %v", err)
+			}
+			body := rendered.String()
+			for _, want := range test.want {
+				if !strings.Contains(body, want) {
+					t.Errorf("missing typography or theme contract %q", want)
+				}
+			}
+			for _, retired := range []string{
+				"--color-paper", "--color-modal", "--color-activity", "--color-moss", "--color-led", "--color-coral",
+				"bg-activity", "bg-moss", "text-moss", "ring-moss", "border-moss", "bg-led", "bg-coral", "text-coral",
+				"font-sans", "font-mono", "font-serif", "font-inherit",
+				"text-xs", "text-sm", "text-lg", "text-xl", "text-2xl", "text-[10px]", "text-[11px]", "text-[13px]", "text-[0.625rem]",
+			} {
+				if strings.Contains(body, retired) {
+					t.Errorf("contains retired typography or theme token %q", retired)
+				}
+			}
+		})
 	}
 }
 
@@ -238,7 +320,7 @@ func TestStatusDotClass(t *testing.T) {
 	}{
 		{name: "queued", crawl: job.Crawl{Status: job.StatusQueued}, want: "bg-ink"},
 		{name: "running", crawl: job.Crawl{Status: job.StatusRunning}, want: "bg-ink"},
-		{name: "failed", crawl: job.Crawl{Status: job.StatusFailed}, want: "bg-coral"},
+		{name: "failed", crawl: job.Crawl{Status: job.StatusFailed}, want: "bg-danger"},
 		{name: "completed without result", crawl: job.Crawl{Status: job.StatusCompleted}, want: "bg-success"},
 		{name: "completed clean", crawl: job.Crawl{Status: job.StatusCompleted, Result: &cleanResult}, want: "bg-success"},
 		{name: "completed with warnings", crawl: job.Crawl{Status: job.StatusCompleted, Result: &warningResult}, want: "bg-amber-400"},
@@ -267,7 +349,7 @@ func TestCrawlRowUsesPingForActiveCrawl(t *testing.T) {
 			}
 
 			body := rendered.String()
-			if !strings.Contains(body, `class="relative flex size-2 shrink-0"`) || !strings.Contains(body, "animate-ping rounded-full bg-led") || !strings.Contains(body, "relative inline-flex size-2 rounded-full bg-led") {
+			if !strings.Contains(body, `class="relative flex size-2 shrink-0"`) || !strings.Contains(body, "animate-ping rounded-full bg-running") || !strings.Contains(body, "relative inline-flex size-2 rounded-full bg-running") {
 				t.Fatalf("active crawl row does not contain the ping indicator: %s", body)
 			}
 		})
@@ -451,10 +533,10 @@ func TestCrawlResultsHighlightsWarningValues(t *testing.T) {
 
 	html := output.String()
 	for _, want := range []string{
-		`class="mt-1 text-2xl font-semibold text-amber-700">2</dd>`,
-		`class="mt-1 text-2xl font-semibold text-amber-700">0 / 0</dd>`,
-		`class="px-3 py-2 text-right font-mono text-xs text-amber-700">750ms</td>`,
-		`class="py-2 pl-3 text-right font-mono text-xs text-amber-700">30.0 MB</td>`,
+		`class="mt-1 type-meta font-medium text-amber-700">2</dd>`,
+		`class="mt-1 type-meta font-medium text-amber-700">0 / 0</dd>`,
+		`class="px-3 py-2 text-right type-meta text-amber-700">750ms</td>`,
+		`class="py-2 pl-3 text-right type-meta text-amber-700">30.0 MB</td>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("rendered results do not contain warning styling %q", want)
@@ -492,14 +574,14 @@ func TestCrawlResultsHighlightsNonSuccessStatuses(t *testing.T) {
 	}
 
 	html := output.String()
-	neutralStatus := `class="px-3 py-2 font-mono text-xs">200</td>`
+	neutralStatus := `class="px-3 py-2 type-meta">200</td>`
 	if got := strings.Count(html, neutralStatus); got != 3 {
 		t.Errorf("rendered results contain %d neutral 200 statuses, want 3", got)
 	}
 	for _, want := range []string{
-		`class="px-3 py-2 font-mono text-xs text-amber-700">301</td>`,
-		`class="px-3 py-2 font-mono text-xs text-amber-700">404</td>`,
-		`class="px-3 py-2 font-mono text-xs text-amber-700">Error</td>`,
+		`class="px-3 py-2 type-meta text-amber-700">301</td>`,
+		`class="px-3 py-2 type-meta text-amber-700">404</td>`,
+		`class="px-3 py-2 type-meta text-amber-700">Error</td>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("rendered results do not contain warning status styling %q", want)
