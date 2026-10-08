@@ -1,10 +1,21 @@
 package job
 
 import (
+	"context"
 	"sync"
 	"time"
 
 	"scout/crawler"
+
+	"github.com/google/uuid"
+)
+
+const (
+	SessionTTL        = 4 * time.Hour
+	ResultTTL         = time.Hour
+	MaxJobsPerSession = 20
+	MaxJobs           = 200
+	MaxSessions       = 1000
 )
 
 type Status string
@@ -18,6 +29,7 @@ const (
 
 type Crawl struct {
 	ID        string
+	OwnerID   string
 	URL       string
 	Media     bool
 	Single    bool
@@ -30,13 +42,111 @@ type Crawl struct {
 }
 
 type Store struct {
-	mu    sync.RWMutex
-	jobs  map[string]Crawl
-	order []string
+	mu       sync.RWMutex
+	jobs     map[string]Crawl
+	order    []string
+	sessions map[string]time.Time
 }
 
 func NewStore() *Store {
-	return &Store{jobs: make(map[string]Crawl)}
+	return &Store{jobs: make(map[string]Crawl), sessions: make(map[string]time.Time)}
+}
+
+func (store *Store) Session(id string, now time.Time) string {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+
+	store.expire(now)
+	if _, exists := store.sessions[id]; !exists {
+		if len(store.sessions) >= MaxSessions {
+			return ""
+		}
+		id = uuid.NewString()
+	}
+	store.sessions[id] = now
+	return id
+}
+
+func (store *Store) RunCleanup(ctx context.Context) {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-ticker.C:
+			store.Expire(now)
+		}
+	}
+}
+
+func (store *Store) Expire(now time.Time) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	store.expire(now)
+}
+
+func (store *Store) expire(now time.Time) {
+	for id, lastSeen := range store.sessions {
+		if !now.Before(lastSeen.Add(SessionTTL)) {
+			delete(store.sessions, id)
+			for crawlID, crawl := range store.jobs {
+				if crawl.OwnerID == id {
+					delete(store.jobs, crawlID)
+				}
+			}
+		}
+	}
+	for id, crawl := range store.jobs {
+		if (crawl.Status == StatusCompleted || crawl.Status == StatusFailed) && !now.Before(crawl.UpdatedAt.Add(ResultTTL)) {
+			delete(store.jobs, id)
+		}
+	}
+	store.compactOrder()
+}
+
+func (store *Store) compactOrder() {
+	order := store.order[:0]
+	for _, id := range store.order {
+		if _, exists := store.jobs[id]; exists {
+			order = append(order, id)
+		}
+	}
+	store.order = order
+}
+
+func (store *Store) GetFor(ownerID, id string) (Crawl, bool) {
+	store.mu.RLock()
+	defer store.mu.RUnlock()
+	crawl, exists := store.jobs[id]
+	if !exists || ownerID == "" || crawl.OwnerID != ownerID {
+		return Crawl{}, false
+	}
+	return clone(crawl), true
+}
+
+func (store *Store) ListFor(ownerID string) []Crawl {
+	store.mu.RLock()
+	defer store.mu.RUnlock()
+	crawls := make([]Crawl, 0)
+	for index := len(store.order) - 1; index >= 0; index-- {
+		crawl := store.jobs[store.order[index]]
+		if ownerID != "" && crawl.OwnerID == ownerID {
+			crawls = append(crawls, clone(crawl))
+		}
+	}
+	return crawls
+}
+
+func (store *Store) ClearFor(ownerID string) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	for id, crawl := range store.jobs {
+		if ownerID != "" && crawl.OwnerID == ownerID {
+			delete(store.jobs, id)
+		}
+	}
+	store.compactOrder()
 }
 
 func (store *Store) Create(crawl Crawl) bool {
@@ -45,6 +155,23 @@ func (store *Store) Create(crawl Crawl) bool {
 
 	if _, exists := store.jobs[crawl.ID]; exists {
 		return false
+	}
+	if len(store.jobs) >= MaxJobs {
+		return false
+	}
+	if crawl.OwnerID != "" {
+		if _, exists := store.sessions[crawl.OwnerID]; !exists {
+			return false
+		}
+		count := 0
+		for _, existing := range store.jobs {
+			if existing.OwnerID == crawl.OwnerID {
+				count++
+			}
+		}
+		if count >= MaxJobsPerSession {
+			return false
+		}
 	}
 
 	store.jobs[crawl.ID] = clone(crawl)

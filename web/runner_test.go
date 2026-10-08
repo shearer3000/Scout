@@ -50,3 +50,28 @@ func TestRunnerCompletesCrawlWithSettingsAndProgress(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 }
+
+func TestRunnerSkipsRemovedQueuedCrawl(t *testing.T) {
+	jobs := job.NewStore()
+	jobs.Create(job.Crawl{ID: "removed", Status: job.StatusQueued})
+	jobs.Clear()
+	runner := &Runner{jobs: jobs, crawl: func(context.Context, string, bool, bool, func(crawler.Progress)) (crawler.CrawlResult, error) {
+		t.Fatal("runner invoked crawler for a removed job")
+		return crawler.CrawlResult{}, nil
+	}}
+	runner.run(context.Background(), crawlRequest{id: "removed"})
+}
+
+func TestRunnerDoesNotRestoreRemovedRunningCrawl(t *testing.T) {
+	jobs := job.NewStore()
+	jobs.Create(job.Crawl{ID: "removed", Status: job.StatusQueued})
+	runner := &Runner{jobs: jobs, timeout: time.Minute, crawl: func(_ context.Context, _ string, _ bool, _ bool, progress func(crawler.Progress)) (crawler.CrawlResult, error) {
+		jobs.Clear()
+		progress(crawler.Progress{Checked: 1})
+		return crawler.CrawlResult{}, nil
+	}}
+	runner.run(context.Background(), crawlRequest{id: "removed"})
+	if len(jobs.List()) != 0 {
+		t.Fatal("late runner update restored a removed crawl")
+	}
+}

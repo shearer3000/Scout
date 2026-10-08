@@ -8,12 +8,19 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"scout/crawler"
 	"scout/web/job"
 
 	"github.com/google/uuid"
 )
+
+func sessionRequest(ownerID, method, path string) *http.Request {
+	request := httptest.NewRequest(method, path, nil)
+	request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: ownerID})
+	return request
+}
 
 type recordingEnqueuer struct {
 	id     string
@@ -107,19 +114,22 @@ func TestCreateCrawlReturnsHTMXValidationFragment(t *testing.T) {
 
 func TestReplayCrawlCreatesFreshJobWithOriginalSettings(t *testing.T) {
 	jobs := job.NewStore()
+	ownerID := jobs.Session("", time.Now())
 	sourceID := "123e4567-e89b-12d3-a456-426614174000"
 	jobs.Create(job.Crawl{
-		ID:     sourceID,
-		URL:    "https://example.com/docs",
-		Media:  true,
-		Single: true,
-		Status: job.StatusCompleted,
+		ID:        sourceID,
+		OwnerID:   ownerID,
+		URL:       "https://example.com/docs",
+		Media:     true,
+		Single:    true,
+		Status:    job.StatusCompleted,
+		UpdatedAt: time.Now(),
 	})
 	queue := &recordingEnqueuer{}
 	handler := NewServer(jobs, queue, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	response := httptest.NewRecorder()
 
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/crawls/"+sourceID+"/replay", nil))
+	handler.ServeHTTP(response, sessionRequest(ownerID, http.MethodPost, "/crawls/"+sourceID+"/replay"))
 
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("status = %d, want %d; body = %s", response.Code, http.StatusAccepted, response.Body.String())
@@ -153,14 +163,15 @@ func TestReplayCrawlRejectsUnavailableSource(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			jobs := job.NewStore()
+			ownerID := jobs.Session("", time.Now())
 			if test.status != "" {
-				jobs.Create(job.Crawl{ID: test.sourceID, URL: "https://example.com", Status: test.status})
+				jobs.Create(job.Crawl{ID: test.sourceID, OwnerID: ownerID, URL: "https://example.com", Status: test.status})
 			}
 			queue := &recordingEnqueuer{}
 			handler := NewServer(jobs, queue, slog.New(slog.NewTextHandler(io.Discard, nil)))
 			response := httptest.NewRecorder()
 
-			handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/crawls/"+test.sourceID+"/replay", nil))
+			handler.ServeHTTP(response, sessionRequest(ownerID, http.MethodPost, "/crawls/"+test.sourceID+"/replay"))
 
 			if response.Code != test.wantStatus {
 				t.Fatalf("status = %d, want %d", response.Code, test.wantStatus)
@@ -175,15 +186,17 @@ func TestReplayCrawlRejectsUnavailableSource(t *testing.T) {
 func TestGetCrawlResultsReturnsSelectedCrawl(t *testing.T) {
 	crawlID := "123e4567-e89b-12d3-a456-426614174000"
 	jobs := job.NewStore()
+	ownerID := jobs.Session("", time.Now())
 	jobs.Create(job.Crawl{
-		ID:     crawlID,
-		URL:    "https://example.com/docs",
-		Status: job.StatusRunning,
+		ID:      crawlID,
+		OwnerID: ownerID,
+		URL:     "https://example.com/docs",
+		Status:  job.StatusRunning,
 	})
 	handler := NewServer(jobs, &recordingEnqueuer{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	response := httptest.NewRecorder()
 
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/crawls/"+crawlID+"/results", nil))
+	handler.ServeHTTP(response, sessionRequest(ownerID, http.MethodGet, "/crawls/"+crawlID+"/results"))
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", response.Code, http.StatusOK)
@@ -201,11 +214,12 @@ func TestGetBacklinksReturnsSelectedResultBacklinks(t *testing.T) {
 		{URL: "https://example.com/second", Backlinks: []string{"https://example.com/source"}},
 	}}
 	jobs := job.NewStore()
-	jobs.Create(job.Crawl{ID: crawlID, Status: job.StatusCompleted, Result: &result})
+	ownerID := jobs.Session("", time.Now())
+	jobs.Create(job.Crawl{ID: crawlID, OwnerID: ownerID, Status: job.StatusCompleted, Result: &result, UpdatedAt: time.Now()})
 	handler := NewServer(jobs, &recordingEnqueuer{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	response := httptest.NewRecorder()
 
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/crawls/"+crawlID+"/results/1/backlinks", nil))
+	handler.ServeHTTP(response, sessionRequest(ownerID, http.MethodGet, "/crawls/"+crawlID+"/results/1/backlinks"))
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body = %s", response.Code, http.StatusOK, response.Body.String())
@@ -220,7 +234,8 @@ func TestGetBacklinksRejectsUnavailableResult(t *testing.T) {
 	crawlID := "123e4567-e89b-12d3-a456-426614174000"
 	result := crawler.CrawlResult{Links: []crawler.LinkResult{{URL: "https://example.com/first"}}}
 	jobs := job.NewStore()
-	jobs.Create(job.Crawl{ID: crawlID, Status: job.StatusCompleted, Result: &result})
+	ownerID := jobs.Session("", time.Now())
+	jobs.Create(job.Crawl{ID: crawlID, OwnerID: ownerID, Status: job.StatusCompleted, Result: &result, UpdatedAt: time.Now()})
 	handler := NewServer(jobs, &recordingEnqueuer{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	for _, path := range []string{
@@ -231,7 +246,7 @@ func TestGetBacklinksRejectsUnavailableResult(t *testing.T) {
 	} {
 		t.Run(path, func(t *testing.T) {
 			response := httptest.NewRecorder()
-			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+			handler.ServeHTTP(response, sessionRequest(ownerID, http.MethodGet, path))
 			if response.Code != http.StatusNotFound {
 				t.Fatalf("status = %d, want %d; body = %s", response.Code, http.StatusNotFound, response.Body.String())
 			}
@@ -241,12 +256,13 @@ func TestGetBacklinksRejectsUnavailableResult(t *testing.T) {
 
 func TestClearCrawlsDeletesAllResultsAndReturnsInitialState(t *testing.T) {
 	jobs := job.NewStore()
-	jobs.Create(job.Crawl{ID: "first", URL: "https://example.com/", Status: job.StatusCompleted})
-	jobs.Create(job.Crawl{ID: "second", URL: "https://example.org/", Status: job.StatusFailed})
+	ownerID := jobs.Session("", time.Now())
+	jobs.Create(job.Crawl{ID: "first", OwnerID: ownerID, URL: "https://example.com/", Status: job.StatusCompleted, UpdatedAt: time.Now()})
+	jobs.Create(job.Crawl{ID: "second", OwnerID: ownerID, URL: "https://example.org/", Status: job.StatusFailed, UpdatedAt: time.Now()})
 	handler := NewServer(jobs, &recordingEnqueuer{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	response := httptest.NewRecorder()
 
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodDelete, "/crawls", nil))
+	handler.ServeHTTP(response, sessionRequest(ownerID, http.MethodDelete, "/crawls"))
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body = %s", response.Code, http.StatusOK, response.Body.String())
@@ -269,5 +285,157 @@ func TestUnknownRouteReturnsNotFound(t *testing.T) {
 
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want %d", response.Code, http.StatusNotFound)
+	}
+}
+
+func TestBrowserSessionsCannotAccessEachOthersCrawls(t *testing.T) {
+	jobs := job.NewStore()
+	queue := &recordingEnqueuer{}
+	handler := NewServer(jobs, queue, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	create := func(rawURL string) (*http.Cookie, string) {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodPost, "/crawls", strings.NewReader(url.Values{"url": {rawURL}}.Encode()))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != http.StatusAccepted {
+			t.Fatalf("create status = %d; body = %s", response.Code, response.Body.String())
+		}
+		cookie := response.Result().Cookies()[0]
+		crawlID := queue.id
+		jobs.Update(crawlID, func(crawl *job.Crawl) {
+			crawl.Status = job.StatusCompleted
+			crawl.Result = &crawler.CrawlResult{Links: []crawler.LinkResult{{URL: rawURL, Backlinks: []string{rawURL}}}}
+		})
+		return cookie, crawlID
+	}
+	first, firstID := create("https://first.example/")
+	second, secondID := create("https://second.example/")
+	if first.Value == second.Value {
+		t.Fatal("different browsers received the same session")
+	}
+	for _, browser := range []struct {
+		cookie  *http.Cookie
+		ownID   string
+		otherID string
+	}{{first, firstID, secondID}, {second, secondID, firstID}} {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, sessionRequest(browser.cookie.Value, http.MethodGet, "/"))
+		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), browser.ownID) || strings.Contains(response.Body.String(), browser.otherID) {
+			t.Fatal("homepage did not isolate browser crawls")
+		}
+		for _, endpoint := range []struct{ method, suffix string }{
+			{http.MethodGet, ""},
+			{http.MethodGet, "/results"},
+			{http.MethodGet, "/results/0/backlinks"},
+			{http.MethodPost, "/replay"},
+		} {
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, sessionRequest(browser.cookie.Value, endpoint.method, "/crawls/"+browser.otherID+endpoint.suffix))
+			if response.Code != http.StatusNotFound {
+				t.Fatalf("foreign %s %s status = %d, want 404", endpoint.method, endpoint.suffix, response.Code)
+			}
+			if endpoint.method == http.MethodGet {
+				response = httptest.NewRecorder()
+				handler.ServeHTTP(response, sessionRequest(browser.cookie.Value, endpoint.method, "/crawls/"+browser.ownID+endpoint.suffix))
+				if response.Code != http.StatusOK {
+					t.Fatalf("owner %s status = %d, want 200", endpoint.suffix, response.Code)
+				}
+			}
+		}
+	}
+	if queue.calls != 2 {
+		t.Fatal("foreign replay was queued")
+	}
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, sessionRequest(first.Value, http.MethodDelete, "/crawls"))
+	if response.Code != http.StatusOK || len(jobs.ListFor(first.Value)) != 0 || len(jobs.ListFor(second.Value)) != 1 {
+		t.Fatal("clear did not isolate browser crawls")
+	}
+}
+
+func TestSessionCookieSecurityAndReuse(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		address     string
+		secureProxy bool
+		wantSecure  bool
+	}{
+		{"local HTTP", "http://example.com/", false, false},
+		{"direct HTTPS", "https://example.com/", false, true},
+		{"HTTPS proxy", "http://example.com/", true, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			jobs := job.NewStore()
+			handler := NewServer(jobs, &recordingEnqueuer{}, slog.New(slog.NewTextHandler(io.Discard, nil)), ServerOptions{SecureCookies: test.secureProxy})
+			request := httptest.NewRequest(http.MethodGet, test.address, nil)
+			request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: "client-chosen"})
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			cookies := response.Result().Cookies()
+			if len(cookies) != 1 {
+				t.Fatalf("cookies = %v, want one", cookies)
+			}
+			cookie := cookies[0]
+			if cookie.Value == "client-chosen" || uuid.Validate(cookie.Value) != nil || !cookie.HttpOnly || cookie.Secure != test.wantSecure || cookie.SameSite != http.SameSiteLaxMode || cookie.Path != "/" || cookie.MaxAge != int(job.SessionTTL.Seconds()) {
+				t.Fatalf("unexpected session cookie: %+v", cookie)
+			}
+			if response.Header().Get("Cache-Control") != "private, no-store" {
+				t.Fatal("response allows caching private data")
+			}
+			request = httptest.NewRequest(http.MethodGet, test.address, nil)
+			request.AddCookie(cookie)
+			response = httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Result().Cookies()[0].Value != cookie.Value {
+				t.Fatal("valid cookie did not reuse session")
+			}
+			jobs.Expire(time.Now().Add(job.SessionTTL))
+			response = httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Result().Cookies()[0].Value == cookie.Value {
+				t.Fatal("expired cookie regained its session")
+			}
+		})
+	}
+}
+
+func TestCrawlLimitDoesNotQueueExtraWork(t *testing.T) {
+	jobs := job.NewStore()
+	ownerID := jobs.Session("", time.Now())
+	for range job.MaxJobsPerSession {
+		jobs.Create(job.Crawl{ID: uuid.NewString(), OwnerID: ownerID, URL: "https://example.com/", Status: job.StatusQueued})
+	}
+	queue := &recordingEnqueuer{}
+	handler := NewServer(jobs, queue, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	request := sessionRequest(ownerID, http.MethodPost, "/crawls")
+	request.Body = io.NopCloser(strings.NewReader("url=example.com"))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusTooManyRequests || queue.calls != 0 {
+		t.Fatalf("status = %d, queue calls = %d, want 429 and no work", response.Code, queue.calls)
+	}
+}
+
+func TestCrossSiteWritesAreRejected(t *testing.T) {
+	for _, headers := range []map[string]string{
+		{"Origin": "https://attacker.example"},
+		{"Origin": "null"},
+		{"Sec-Fetch-Site": "cross-site"},
+	} {
+		jobs := job.NewStore()
+		queue := &recordingEnqueuer{}
+		handler := NewServer(jobs, queue, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		request := httptest.NewRequest(http.MethodPost, "/crawls", strings.NewReader("url=example.com"))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		for name, value := range headers {
+			request.Header.Set(name, value)
+		}
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != http.StatusForbidden || queue.calls != 0 || len(response.Result().Cookies()) != 0 {
+			t.Fatalf("cross-site headers %v: status = %d, calls = %d", headers, response.Code, queue.calls)
+		}
 	}
 }

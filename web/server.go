@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -21,13 +22,25 @@ type enqueuer interface {
 }
 
 type Server struct {
-	jobs   *job.Store
-	runner enqueuer
-	logger *slog.Logger
+	jobs          *job.Store
+	runner        enqueuer
+	logger        *slog.Logger
+	secureCookies bool
 }
 
-func NewServer(jobs *job.Store, runner enqueuer, logger *slog.Logger) http.Handler {
+const sessionCookieName = "scout_session"
+
+type sessionKey struct{}
+
+type ServerOptions struct {
+	SecureCookies bool
+}
+
+func NewServer(jobs *job.Store, runner enqueuer, logger *slog.Logger, options ...ServerOptions) http.Handler {
 	server := &Server{jobs: jobs, runner: runner, logger: logger}
+	if len(options) > 0 {
+		server.secureCookies = options[0].SecureCookies
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", server.index)
 	mux.HandleFunc("POST /crawls", server.createCrawl)
@@ -36,14 +49,61 @@ func NewServer(jobs *job.Store, runner enqueuer, logger *slog.Logger) http.Handl
 	mux.HandleFunc("GET /crawls/{id}", server.getCrawl)
 	mux.HandleFunc("GET /crawls/{id}/results", server.getCrawlResults)
 	mux.HandleFunc("GET /crawls/{id}/results/{index}/backlinks", server.getBacklinks)
-	return mux
+	return server.withSession(mux)
+}
+
+func (server *Server) withSession(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-store")
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+				http.Error(w, "Cross-site requests are not allowed", http.StatusForbidden)
+				return
+			}
+			if origin := r.Header.Get("Origin"); origin != "" {
+				parsed, err := url.Parse(origin)
+				scheme := "http"
+				if r.TLS != nil || server.secureCookies {
+					scheme = "https"
+				}
+				if err != nil || parsed.Scheme != scheme || !strings.EqualFold(parsed.Host, r.Host) {
+					http.Error(w, "Cross-site requests are not allowed", http.StatusForbidden)
+					return
+				}
+			}
+		}
+
+		id := ""
+		if cookie, err := r.Cookie(sessionCookieName); err == nil {
+			id = cookie.Value
+		}
+		now := time.Now().UTC()
+		id = server.jobs.Session(id, now)
+		if id == "" {
+			http.Error(w, "Session capacity reached", http.StatusServiceUnavailable)
+			return
+		}
+		http.SetCookie(w, &http.Cookie{
+			Name: sessionCookieName, Value: id, Path: "/",
+			HttpOnly: true, Secure: r.TLS != nil || server.secureCookies,
+			SameSite: http.SameSiteLaxMode,
+			MaxAge:   int(job.SessionTTL.Seconds()), Expires: now.Add(job.SessionTTL),
+		})
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), sessionKey{}, id)))
+	})
+}
+
+func sessionID(r *http.Request) string {
+	id, _ := r.Context().Value(sessionKey{}).(string)
+	return id
 }
 
 func (server *Server) index(w http.ResponseWriter, r *http.Request) {
-	server.render(w, r, http.StatusOK, views.Page(server.jobs.List()))
+	server.render(w, r, http.StatusOK, views.Page(server.jobs.ListFor(sessionID(r))))
 }
 
 func (server *Server) createCrawl(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 8*1024)
 	if err := r.ParseForm(); err != nil {
 		server.validationError(w, r, "Unable to read the submitted form.")
 		return
@@ -59,7 +119,7 @@ func (server *Server) createCrawl(w http.ResponseWriter, r *http.Request) {
 }
 
 func (server *Server) replayCrawl(w http.ResponseWriter, r *http.Request) {
-	source, exists := server.jobs.Get(r.PathValue("id"))
+	source, exists := server.jobs.GetFor(sessionID(r), r.PathValue("id"))
 	if !exists {
 		http.NotFound(w, r)
 		return
@@ -76,6 +136,7 @@ func (server *Server) startCrawl(w http.ResponseWriter, r *http.Request, rawURL 
 	now := time.Now().UTC()
 	crawl := job.Crawl{
 		ID:        uuid.NewString(),
+		OwnerID:   sessionID(r),
 		URL:       rawURL,
 		Media:     media,
 		Single:    single,
@@ -84,7 +145,7 @@ func (server *Server) startCrawl(w http.ResponseWriter, r *http.Request, rawURL 
 		UpdatedAt: now,
 	}
 	if !server.jobs.Create(crawl) {
-		http.Error(w, "Unable to create crawl", http.StatusInternalServerError)
+		http.Error(w, "Crawl capacity reached. Clear old crawls or try again later.", http.StatusTooManyRequests)
 		return
 	}
 	if !server.runner.Enqueue(crawl.ID, crawl.URL, crawl.Media, crawl.Single) {
@@ -102,12 +163,12 @@ func (server *Server) startCrawl(w http.ResponseWriter, r *http.Request, rawURL 
 }
 
 func (server *Server) clearCrawls(w http.ResponseWriter, r *http.Request) {
-	server.jobs.Clear()
+	server.jobs.ClearFor(sessionID(r))
 	server.render(w, r, http.StatusOK, views.ClearCrawlsResponse())
 }
 
 func (server *Server) getCrawl(w http.ResponseWriter, r *http.Request) {
-	crawl, exists := server.jobs.Get(r.PathValue("id"))
+	crawl, exists := server.jobs.GetFor(sessionID(r), r.PathValue("id"))
 	if !exists {
 		http.NotFound(w, r)
 		return
@@ -116,7 +177,7 @@ func (server *Server) getCrawl(w http.ResponseWriter, r *http.Request) {
 }
 
 func (server *Server) getCrawlResults(w http.ResponseWriter, r *http.Request) {
-	crawl, exists := server.jobs.Get(r.PathValue("id"))
+	crawl, exists := server.jobs.GetFor(sessionID(r), r.PathValue("id"))
 	if !exists {
 		http.NotFound(w, r)
 		return
@@ -125,7 +186,7 @@ func (server *Server) getCrawlResults(w http.ResponseWriter, r *http.Request) {
 }
 
 func (server *Server) getBacklinks(w http.ResponseWriter, r *http.Request) {
-	crawl, exists := server.jobs.Get(r.PathValue("id"))
+	crawl, exists := server.jobs.GetFor(sessionID(r), r.PathValue("id"))
 	if !exists || crawl.Result == nil {
 		http.NotFound(w, r)
 		return

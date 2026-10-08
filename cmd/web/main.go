@@ -20,10 +20,11 @@ func main() {
 	defer stop()
 
 	jobs := job.NewStore()
+	go jobs.RunCleanup(ctx)
 	runner := web.NewRunner(ctx, jobs, 2, 30*time.Minute)
 	server := &http.Server{
 		Addr:              ":8080",
-		Handler:           web.NewServer(jobs, runner, logger),
+		Handler:           web.NewServer(jobs, runner, logger, web.ServerOptions{SecureCookies: os.Getenv("SCOUT_SECURE_COOKIES") == "true"}),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}

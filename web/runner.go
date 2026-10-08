@@ -67,10 +67,12 @@ func (runner *Runner) work(ctx context.Context) {
 
 func (runner *Runner) run(parent context.Context, request crawlRequest) {
 	now := time.Now().UTC()
-	runner.jobs.Update(request.id, func(crawl *job.Crawl) {
+	if !runner.jobs.Update(request.id, func(crawl *job.Crawl) {
 		crawl.Status = job.StatusRunning
 		crawl.UpdatedAt = now
-	})
+	}) {
+		return
+	}
 
 	ctx, cancel := context.WithTimeout(parent, runner.timeout)
 	defer cancel()
