@@ -36,9 +36,9 @@ go run ./cmd --media --list https://example.com  # Combine flags
 
 `--single` processes only the supplied page. Its directly linked URLs are fetched to check status, speed, and size, but their HTML is not processed for further links or page metadata. With `--scrape --single`, only the supplied page's metadata is saved.
 
-`--scrape` is CLI-only and writes page information out to `YYYY-MMM-dd-scrape.json`
+`--scrape` is CLI-only and writes page information out to `YYYY-MMM-ddTHHmm-scrape.json` (local time, 24-hour format).
 
-`--sitemap` is CLI-only and writes unique, in-scope page URLs to `YYYY-MMM-dd-sitemap.txt`
+`--sitemap` is CLI-only and writes unique, in-scope page URLs to `YYYY-MMM-ddTHHmm-sitemap.txt` (local time, 24-hour format).
 
 
 ## Web app

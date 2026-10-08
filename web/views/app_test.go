@@ -68,10 +68,10 @@ func TestPageRendersPortraitCrawlModal(t *testing.T) {
 	body := rendered.String()
 	for _, want := range []string{
 		`mx-auto mb-auto mt-[clamp(1rem,8vh,4rem)]`,
-		`h-[min(33rem,calc(100vh-2rem))] w-[min(34rem,calc(100%-2rem))]`,
-		`bg-stone-50`,
+		`h-[min(33rem,calc(100vh-2rem))] w-[min(51rem,calc(100%-2rem))]`,
+		`bg-white`,
 		`rounded-md`,
-		`backdrop:bg-emerald-950/25 backdrop:backdrop-blur-[2px]`,
+		`backdrop:bg-[#00000020] backdrop:backdrop-blur-[2px]`,
 		`aria-label="Close" title="Close"`,
 		`flex flex-1 items-center`,
 		`gap-4 border-t border-line px-6 py-3 sm:px-10`,
@@ -102,14 +102,15 @@ func TestPageRendersQuickCrawlAsDefaultView(t *testing.T) {
 
 		body := rendered.String()
 		for _, want := range []string{
-			`Hello`,
-			`class="grid min-h-[60vh] place-items-center"`,
-			`class="w-full max-w-md"`,
+			`Let's go!`,
+			`class="relative grid min-h-[420px] place-items-center lg:min-h-[calc(100vh-48px)]"`,
+			`class="relative w-full max-w-md py-10 motion-safe:animate-arrive"`,
+			`bg-beta`,
 			`id="quick-crawl-form" onsubmit="submitCrawls(event, this)"`,
 			`name="url" type="text"`,
 			`placeholder="start a crawl..."`,
 			`name="media" type="checkbox" hidden`,
-			`href="/" onclick="resetActiveCrawl()" class="inline-flex items-start gap-2" aria-label="Scout home"><span class="text-4xl font-bold leading-none">scout</span>`,
+			`href="/" onclick="resetActiveCrawl()" class="inline-flex items-center gap-2.5" aria-label="Scout home"><span class="font-serif text-[26px] font-medium leading-[1.2]">scout</span>`,
 		} {
 			if !strings.Contains(body, want) {
 				t.Errorf("quick crawl page does not contain %q: %s", want, body)
@@ -132,7 +133,7 @@ func TestQuickCrawlRendersSubmitButton(t *testing.T) {
 		`type="submit" aria-label="Start crawl" title="Start crawl"`,
 		`absolute right-1.5 top-1/2 grid size-9 -translate-y-1/2`,
 		`peer-placeholder-shown:hidden`,
-		`<span class="submit-label font-mono text-xl leading-none" aria-hidden="true">→</span>`,
+		`<span class="submit-label font-mono text-xl leading-none in-[.htmx-request]:opacity-0" aria-hidden="true">→</span>`,
 		`<span class="submit-progress absolute inset-0 hidden items-center justify-center`,
 	} {
 		if !strings.Contains(body, want) {
@@ -161,6 +162,30 @@ func TestQuickCrawlSuggestsRecentURLs(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("quick crawl form does not contain %q: %s", want, body)
 		}
+	}
+}
+
+func TestPageUsesTailwindStyling(t *testing.T) {
+	var rendered bytes.Buffer
+	if err := Page(nil).Render(context.Background(), &rendered); err != nil {
+		t.Fatalf("render page: %v", err)
+	}
+	body := rendered.String()
+	if strings.Contains(body, "<style>") {
+		t.Error("page contains a standalone CSS override block")
+	}
+	for _, want := range []string{
+		`<style type="text/tailwindcss">`,
+		`--font-serif: "Lora", serif;`,
+		`in-[.htmx-request]:opacity-0`,
+		`in-[.htmx-request]:inline-flex`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page is missing Tailwind styling %q", want)
+		}
+	}
+	if count := strings.Count(body, "font-serif text-[26px]"); count != 2 {
+		t.Errorf("serif heading count = %d, want 2", count)
 	}
 }
 
@@ -214,8 +239,8 @@ func TestStatusDotClass(t *testing.T) {
 		{name: "queued", crawl: job.Crawl{Status: job.StatusQueued}, want: "bg-ink"},
 		{name: "running", crawl: job.Crawl{Status: job.StatusRunning}, want: "bg-ink"},
 		{name: "failed", crawl: job.Crawl{Status: job.StatusFailed}, want: "bg-coral"},
-		{name: "completed without result", crawl: job.Crawl{Status: job.StatusCompleted}, want: "bg-moss"},
-		{name: "completed clean", crawl: job.Crawl{Status: job.StatusCompleted, Result: &cleanResult}, want: "bg-moss"},
+		{name: "completed without result", crawl: job.Crawl{Status: job.StatusCompleted}, want: "bg-success"},
+		{name: "completed clean", crawl: job.Crawl{Status: job.StatusCompleted, Result: &cleanResult}, want: "bg-success"},
 		{name: "completed with warnings", crawl: job.Crawl{Status: job.StatusCompleted, Result: &warningResult}, want: "bg-amber-400"},
 	}
 
@@ -322,6 +347,9 @@ func TestCrawlResultsRendersClientSideWarningFilter(t *testing.T) {
 		`id="filter-warnings-123e4567-e89b-12d3-a456-426614174000" name="result-filter-123e4567-e89b-12d3-a456-426614174000" type="radio" checked`,
 		`data-warning="false"`,
 		`data-warning="true"`,
+		`[&:has(.filter-warnings:checked)_.result-group:not([data-warning=true])]:hidden`,
+		`peer-checked/warnings:bg-amber-400`,
+		`peer-focus-visible/warnings:outline-2`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("rendered results do not contain %q", want)
@@ -550,7 +578,7 @@ func TestPageRendersBinControl(t *testing.T) {
 	}
 
 	html := output.String()
-	for _, want := range []string{">Bin</span>", `hx-delete="/crawls"`, `hx-target="#crawl-list"`} {
+	for _, want := range []string{">Clear history</span>", `hx-delete="/crawls"`, `hx-target="#crawl-list"`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("rendered page does not contain %q", want)
 		}

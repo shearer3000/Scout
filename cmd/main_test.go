@@ -83,11 +83,11 @@ func TestScrapeCLI(t *testing.T) {
 			var stdout, stderr strings.Builder
 			command.Stdout = &stdout
 			command.Stderr = &stderr
-			before := time.Now().Format("2006-Jan-02") + "-scrape.json"
+			before := time.Now().Format("2006-Jan-02T1504") + "-scrape.json"
 			if err := command.Run(); err != nil {
 				t.Fatalf("scrape failed: %v\n%s", err, stderr.String())
 			}
-			after := time.Now().Format("2006-Jan-02") + "-scrape.json"
+			after := time.Now().Format("2006-Jan-02T1504") + "-scrape.json"
 			filename := strings.TrimSpace(stdout.String())
 			if filename != before && filename != after {
 				t.Fatalf("filename = %q, want %q or %q", filename, before, after)
@@ -184,9 +184,24 @@ func TestSitemapURLsPreservesEncodedPathCharacters(t *testing.T) {
 	}
 }
 
+func TestWriteScrapeFilename(t *testing.T) {
+	t.Chdir(t.TempDir())
+	date := time.Date(2026, time.October, 8, 0, 7, 0, 0, time.Local)
+	filename, err := writeScrape(nil, date)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filename != "2026-Oct-08T0007-scrape.json" {
+		t.Fatalf("filename = %q, want zero-padded 24-hour scrape filename", filename)
+	}
+	if _, err := os.Stat(filename); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestWriteSitemap(t *testing.T) {
 	t.Chdir(t.TempDir())
-	date := time.Date(2026, time.October, 8, 12, 0, 0, 0, time.Local)
+	date := time.Date(2026, time.October, 8, 17, 5, 0, 0, time.Local)
 	result := crawler.CrawlResult{
 		PageURL: "https://example.com/",
 		Links: []crawler.LinkResult{
@@ -200,8 +215,8 @@ func TestWriteSitemap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filename != "2026-Oct-08-sitemap.txt" {
-		t.Fatalf("filename = %q, want dated sitemap filename", filename)
+	if filename != "2026-Oct-08T1705-sitemap.txt" {
+		t.Fatalf("filename = %q, want zero-padded 24-hour sitemap filename", filename)
 	}
 	data, err := os.ReadFile(filename)
 	if err != nil {
@@ -212,7 +227,7 @@ func TestWriteSitemap(t *testing.T) {
 		t.Fatalf("sitemap file = %q, want %q", data, want)
 	}
 	nextDate := date.AddDate(0, 0, 1)
-	if err := os.Mkdir("2026-Oct-09-sitemap.txt", 0755); err != nil {
+	if err := os.Mkdir("2026-Oct-09T1705-sitemap.txt", 0755); err != nil {
 		t.Fatal(err)
 	}
 	if filename, err := writeSitemap(result, nextDate); err == nil || filename != "" {
@@ -244,11 +259,11 @@ func TestSitemapCLI(t *testing.T) {
 	var stdout, stderr strings.Builder
 	command.Stdout = &stdout
 	command.Stderr = &stderr
-	before := time.Now().Format("2006-Jan-02") + "-sitemap.txt"
+	before := time.Now().Format("2006-Jan-02T1504") + "-sitemap.txt"
 	if err := command.Run(); err != nil {
 		t.Fatalf("sitemap command failed: %v\n%s", err, stderr.String())
 	}
-	after := time.Now().Format("2006-Jan-02") + "-sitemap.txt"
+	after := time.Now().Format("2006-Jan-02T1504") + "-sitemap.txt"
 	filename := strings.TrimSpace(stdout.String())
 	if filename != before && filename != after {
 		t.Fatalf("sitemap output = %q, want dated filename", stdout.String())
