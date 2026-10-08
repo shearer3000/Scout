@@ -260,7 +260,7 @@ templ ResultsEmptyState(crawls []job.Crawl) {
 			</h1>
 			<form id="quick-crawl-form" onsubmit="submitCrawls(event, this)">
 				<div class="relative">
-					<input name="url" type="text" inputmode="url" autocomplete="url" list="recent-urls" required placeholder="start a crawl..." aria-label="Website address" class="peer min-h-12 w-full rounded-md border border-[#d6d6d6] bg-white py-3 pl-4 pr-14 text-sm text-ink shadow-[0_2px_3px_#00000004] outline-none placeholder:text-ink/60 focus:border-[#555] focus:outline-[3px] focus:outline-[#2525250c]"/>
+					<input name="url" type="text" inputmode="url" autocomplete="url" list="recent-urls" required placeholder="quick crawl..." aria-label="Website address" class="peer min-h-12 w-full rounded-md border border-[#d6d6d6] bg-white py-3 pl-4 pr-14 text-sm text-ink shadow-[0_2px_3px_#00000004] outline-none placeholder:text-ink/60 focus:border-[#555] focus:outline-[3px] focus:outline-[#2525250c]"/>
 					<button type="submit" aria-label="Start crawl" title="Start crawl" class="absolute right-1.5 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded bg-moss text-white shadow-sm hover:bg-moss/90 active:bg-moss/80 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 disabled:cursor-wait disabled:opacity-60 peer-placeholder-shown:hidden">
 						<span class="submit-label font-mono text-xl leading-none in-[.htmx-request]:opacity-0" aria-hidden="true">→</span>
 						<span class="submit-progress absolute inset-0 hidden items-center justify-center font-mono text-[0.625rem] in-[.htmx-request]:inline-flex">Queuing...</span>
