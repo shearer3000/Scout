@@ -6,7 +6,7 @@
 - `type-meta`: DM Mono, 12px (0.75rem), 16px line height. Job IDs, timestamps, statuses, counts, response types, durations, sizes, keyboard chords, and the results table legend.
 - The body defaults to `type-content`. Apply `type-meta` to metadata rather than mixed-content containers.
 - Metric labels and section labels are content; metric values are metadata. Keyboard descriptions are content; the keys are metadata.
-- Exceptions: `scout` and `Let's go!` use Lora at 26px; `beta` uses DM Mono at 9px.
+- Exceptions: `scout`, `Let's go!`, `Check your site`, and `Results` use Lora at 26px; `beta` uses DM Mono at 9px.
 - Use spacing, colour, and normal/medium weight for hierarchy, not additional text sizes. Icons have independent dimensions.
 
 ## Theme Tokens
@@ -17,7 +17,7 @@ The theme is defined in `web/views/app.templ`.
 | --- | --- | --- |
 | `font-content` | Geist, sans-serif | Proportional content |
 | `font-system` | DM Mono, monospace | System metadata |
-| `font-display` | Lora, serif | Brand and quick-crawl heading |
+| `font-display` | Lora, serif | Brand, quick-crawl, modal, and results headings |
 | `ink` | `#202020` | Text |
 | `line` | `#e8e8e8` | Dividers |
 | `surface` | `#fafafa` | App and activity surfaces |
@@ -28,4 +28,8 @@ The theme is defined in `web/views/app.templ`.
 | `danger` | `#c5442d` | Errors and destructive actions |
 
 Forms and the dialog use white surfaces. Warning values use Tailwind amber colours. `animate-arrive` controls the quick-crawl entrance animation.
+
+The results section uses 40px top padding. Its heading sits above a compact `bg-lime-900/25` rounded panel, 75% wide on desktop and full-width on smaller screens. Inside the panel, crawl ID and status share the first row; URL and domain share a wrapping row beneath it, followed by completed crawl metrics in equal-width grid columns. Filters and the results table remain outside the panel.
+
+The results container uses symmetric 40px horizontal gutters on desktop and 24px on smaller screens. The full-width results table gives spare width to Address; metadata columns are content-sized and never wrap. Type has a 90px text area with ellipsis and a full-value tooltip. Metadata columns have 16px gaps, with 24px between Address and Status. Narrow screens use horizontal table scrolling.
 

@@ -25,6 +25,9 @@ func TestCrawlFormAcceptsMultipleAddresses(t *testing.T) {
 		`onsubmit="submitCrawls(event, this)"`,
 		`onkeydown="submitCrawlFormWithKeyboard(event, this)"`,
 		`<textarea id="url" name="url"`,
+		`block h-52 min-h-32 w-full resize-y`,
+		`px-4 pb-14 pt-3`,
+		`absolute bottom-3 right-3 grid h-9 w-24`,
 		`input.split(/[\s,]+/)`,
 		`form.requestSubmit();`,
 		`const single = form.elements.single?.checked ?? false;`,
@@ -70,11 +73,13 @@ func TestPageRendersPortraitCrawlModal(t *testing.T) {
 	body := rendered.String()
 	for _, want := range []string{
 		`mx-auto mb-auto mt-[clamp(1rem,8vh,4rem)]`,
-		`h-[min(33rem,calc(100vh-2rem))] w-[min(51rem,calc(100%-2rem))]`,
+		`h-[min(38rem,calc(100dvh-2rem-clamp(1rem,8vh,4rem)))] w-[min(51rem,calc(100%-2rem))]`,
 		`bg-white`,
-		`rounded-md`,
+		`overflow-hidden rounded-2xl border`,
 		`backdrop:bg-[#00000020] backdrop:backdrop-blur-[2px]`,
 		`aria-label="Close" title="Close"`,
+		`aria-labelledby="crawl-form-heading"`,
+		`<h2 id="crawl-form-heading" class="mb-5 flex items-center gap-2 font-display text-[26px] font-medium leading-[1.2]"><span>Check your site</span></h2>`,
 		`flex flex-1 items-start min-h-0 overflow-y-auto px-6 pb-8 pt-16`,
 		`gap-4 border-t border-line px-6 py-3 sm:px-10`,
 		`<kbd class="rounded-sm px-1.5 py-0.5 type-meta ring-1 ring-inset ring-ink/20">ctrl/⌘ + enter</kbd> submit`,
@@ -167,6 +172,40 @@ func TestQuickCrawlSuggestsRecentURLs(t *testing.T) {
 	}
 }
 
+func TestResultsUseCompactColumnsAndPageGutters(t *testing.T) {
+	var page bytes.Buffer
+	if err := Page(nil).Render(context.Background(), &page); err != nil {
+		t.Fatalf("render page: %v", err)
+	}
+	if !strings.Contains(page.String(), `row-start-3 min-w-0 px-6 pb-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:px-10 lg:pb-12`) {
+		t.Error("results container is missing responsive page gutters")
+	}
+
+	var rendered bytes.Buffer
+	if err := ResultTable("crawl-1", []crawler.LinkResult{{
+		URL: "https://example.com/page", Err: errors.New("request failed"),
+		ResponseType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+		ResponseTime: 123456 * time.Millisecond, ResponseSize: 123456789,
+	}}).Render(context.Background(), &rendered); err != nil {
+		t.Fatalf("render results: %v", err)
+	}
+	for _, want := range []string{
+		`overflow-x-auto`, `w-full min-w-[42rem]`,
+		`w-px whitespace-nowrap pb-3 pr-4 font-normal">Status`,
+		`w-px whitespace-nowrap pb-3 pr-4 font-normal">Type`,
+		`w-px whitespace-nowrap pb-3 pr-4 text-right font-normal">Time`,
+		`w-px whitespace-nowrap pb-3 text-right font-normal">Size`,
+		`w-px whitespace-nowrap py-2 pr-4 type-meta text-amber-700">Error`,
+		`block w-[90px] truncate" title="application/vnd.openxmlformats-officedocument.wordprocessingml.document"`,
+		`w-px whitespace-nowrap py-2 pr-4 text-right type-meta">123456ms`,
+		`w-px whitespace-nowrap py-2 text-right type-meta">117.7 MB`,
+	} {
+		if !strings.Contains(rendered.String(), want) {
+			t.Errorf("compact results do not contain %q", want)
+		}
+	}
+}
+
 func TestPageUsesTailwindStyling(t *testing.T) {
 	var rendered bytes.Buffer
 	if err := Page(nil).Render(context.Background(), &rendered); err != nil {
@@ -197,8 +236,8 @@ func TestPageUsesTailwindStyling(t *testing.T) {
 			t.Errorf("page is missing Tailwind styling %q", want)
 		}
 	}
-	if count := strings.Count(body, "font-display text-[26px]"); count != 2 {
-		t.Errorf("serif heading count = %d, want 2", count)
+	if count := strings.Count(body, "font-display text-[26px]"); count != 3 {
+		t.Errorf("serif heading count = %d, want 3", count)
 	}
 }
 
@@ -231,12 +270,13 @@ func TestTypographyRolesAcrossViews(t *testing.T) {
 		{"empty", EmptyState(), []string{`type-content text-ink/45">No activity yet.</p>`}},
 		{"history", CrawlRow(crawl), []string{`truncate type-content font-medium">example.com</span>`, `gap-y-1 type-meta text-ink/40`}},
 		{"completed", CrawlResults(crawl), []string{
-			`type-content text-action"><span>Results</span><span class="type-meta`,
-			`truncate type-content font-medium">example.com</h1>`,
+			`type-meta text-ink/60" title=`,
+			`font-display text-[26px] font-medium leading-[1.2]">Results</h1>`,
+			`break-all type-content font-medium">example.com</span>`,
 			`<dt class="type-content text-ink/40">Checked</dt>`,
 			`<dd class="mt-1 type-meta font-medium">1</dd>`,
 			`<tr class="type-meta text-ink/40">`,
-			`type-meta text-ink/50">text/html</td>`,
+			`type-meta text-ink/50"><span class="block w-[90px] truncate" title="text/html">text/html</span></td>`,
 			`pl-9 pr-3 type-content text-ink`,
 		}},
 		{"running", CrawlResults(running), []string{`justify-between type-meta"><span>Crawling</span>`}},
@@ -268,6 +308,44 @@ func TestTypographyRolesAcrossViews(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCrawlResultsPanelLayout(t *testing.T) {
+	crawl := job.Crawl{
+		ID: "123e4567-e89b-12d3-a456-426614174000", URL: "https://example.com/docs/",
+		Status: job.StatusCompleted, Result: &crawler.CrawlResult{},
+	}
+	var rendered bytes.Buffer
+	if err := CrawlResults(crawl).Render(context.Background(), &rendered); err != nil {
+		t.Fatalf("render results: %v", err)
+	}
+
+	body := rendered.String()
+	previous := -1
+	for _, want := range []string{
+		`class="results-filter pt-12`,
+		`<h1 id="results-heading" class="mb-3 font-display text-[26px] font-medium leading-[1.2]">Results</h1>`,
+		`class="w-full min-w-0 rounded-lg bg-lime-900/25 px-5 py-3 sm:px-6 lg:w-3/4"`,
+		`<p class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">`,
+		`title="` + crawl.ID + `"`,
+		`>completed</span></p>`,
+		`class="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1"`,
+		`href="https://example.com/docs/"`,
+		`>example.com</span></div>`,
+		`<dl class="mt-4 grid grid-cols-2 gap-y-3 sm:grid-cols-4">`,
+		`>Checked</dt>`,
+		`>Warnings</dt>`,
+		`>Duration</dt>`,
+		`>4xx / 5xx</dt>`,
+		`</dl></div><div class="mt-5">`,
+		`aria-label="Filter results"`,
+	} {
+		index := strings.Index(body, want)
+		if index < 0 || index <= previous {
+			t.Fatalf("results panel missing or misordered %q: %s", want, body)
+		}
+		previous = index
 	}
 }
 
@@ -535,8 +613,8 @@ func TestCrawlResultsHighlightsWarningValues(t *testing.T) {
 	for _, want := range []string{
 		`class="mt-1 type-meta font-medium text-amber-700">2</dd>`,
 		`class="mt-1 type-meta font-medium text-amber-700">0 / 0</dd>`,
-		`class="px-3 py-2 text-right type-meta text-amber-700">750ms</td>`,
-		`class="py-2 pl-3 text-right type-meta text-amber-700">30.0 MB</td>`,
+		`class="w-px whitespace-nowrap py-2 pr-4 text-right type-meta text-amber-700">750ms</td>`,
+		`class="w-px whitespace-nowrap py-2 text-right type-meta text-amber-700">30.0 MB</td>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("rendered results do not contain warning styling %q", want)
@@ -574,14 +652,14 @@ func TestCrawlResultsHighlightsNonSuccessStatuses(t *testing.T) {
 	}
 
 	html := output.String()
-	neutralStatus := `class="px-3 py-2 type-meta">200</td>`
+	neutralStatus := `class="w-px whitespace-nowrap py-2 pr-4 type-meta">200</td>`
 	if got := strings.Count(html, neutralStatus); got != 3 {
 		t.Errorf("rendered results contain %d neutral 200 statuses, want 3", got)
 	}
 	for _, want := range []string{
-		`class="px-3 py-2 type-meta text-amber-700">301</td>`,
-		`class="px-3 py-2 type-meta text-amber-700">404</td>`,
-		`class="px-3 py-2 type-meta text-amber-700">Error</td>`,
+		`class="w-px whitespace-nowrap py-2 pr-4 type-meta text-amber-700">301</td>`,
+		`class="w-px whitespace-nowrap py-2 pr-4 type-meta text-amber-700">404</td>`,
+		`class="w-px whitespace-nowrap py-2 pr-4 type-meta text-amber-700">Error</td>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("rendered results do not contain warning status styling %q", want)
@@ -646,10 +724,13 @@ func TestBacklinksRowRendersBacklinkList(t *testing.T) {
 	}
 
 	html := output.String()
-	for _, want := range []string{`id="backlinks-3"`, "Backlinks", "https://example.com/first", "https://example.com/second"} {
+	for _, want := range []string{`id="backlinks-3"`, `<div class="pl-2">`, "Backlinks", "https://example.com/first", "https://example.com/second"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("rendered backlinks do not contain %q", want)
 		}
+	}
+	if strings.Contains(html, "border-l-") {
+		t.Error("rendered backlinks contain a vertical border")
 	}
 }
 

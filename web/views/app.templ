@@ -191,7 +191,7 @@ templ Page(crawls []job.Crawl) {
 						<span class="ml-1 rounded bg-beta px-[5px] py-1 font-system text-[9px] font-medium leading-none text-white">beta</span>
 					</a>
 				</header>
-				<main id="results" class="row-start-3 min-w-0 px-5 pb-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:px-7 lg:pb-12">
+				<main id="results" class="row-start-3 min-w-0 px-6 pb-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:px-10 lg:pb-12">
 					@ResultsEmptyState(crawls)
 				</main>
 				<aside onclick="resetFromActivityPanel(event)" class="row-start-2 border-b border-line bg-surface lg:col-start-1 lg:row-start-2 lg:border-b-0 lg:border-r">
@@ -219,7 +219,7 @@ templ Page(crawls []job.Crawl) {
 					</div>
 				</aside>
 			</div>
-			<dialog id="crawl-modal" onclick="if (event.target === this) closeCrawlModal()" class="mx-auto mb-auto mt-[clamp(1rem,8vh,4rem)] h-[min(33rem,calc(100vh-2rem))] w-[min(51rem,calc(100%-2rem))] overflow-hidden rounded-md border border-[#dcdcdc] bg-white p-0 text-ink shadow-[0_24px_80px_#00000020] backdrop:bg-[#00000020] backdrop:backdrop-blur-[2px]">
+			<dialog id="crawl-modal" aria-labelledby="crawl-form-heading" onclick="if (event.target === this) closeCrawlModal()" class="mx-auto mb-auto mt-[clamp(1rem,8vh,4rem)] h-[min(38rem,calc(100dvh-2rem-clamp(1rem,8vh,4rem)))] w-[min(51rem,calc(100%-2rem))] overflow-hidden rounded-2xl border border-[#dcdcdc] bg-white p-0 text-ink shadow-[0_24px_80px_#00000020] backdrop:bg-[#00000020] backdrop:backdrop-blur-[2px]">
 				<div class="relative flex h-full flex-col">
 					<button type="button" onclick="closeCrawlModal()" aria-label="Close" title="Close" class="absolute right-4 top-4 z-10 grid size-9 place-items-center rounded-md text-ink/55 hover:bg-stone-200 hover:text-ink active:bg-stone-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25">
 						<svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
@@ -238,9 +238,12 @@ templ Page(crawls []job.Crawl) {
 templ CrawlForm() {
 	<form id="crawl-form" onsubmit="submitCrawls(event, this)" onkeydown="submitCrawlFormWithKeyboard(event, this)" class="w-full space-y-7">
 		<div>
-			<div class="flex flex-col gap-3 min-[30rem]:flex-row">
-				<textarea id="url" name="url" inputmode="url" autocomplete="url" required rows="9" aria-label="Website addresses" placeholder="Enter website addresses..." class="min-w-0 flex-1 resize-y rounded-md bg-white px-4 py-3 type-content text-ink shadow-sm ring-1 ring-inset ring-ink/15 outline-none placeholder:text-ink/40 focus:ring-2 focus:ring-inset focus:ring-action"></textarea>
-				<button type="submit" aria-label="Start crawls" aria-keyshortcuts="Control+Enter Meta+Enter" title="Start crawls" class="relative grid h-12 w-24 shrink-0 place-items-center self-end rounded-lg bg-action px-3 py-2 text-white hover:bg-action/90 active:bg-action/80 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 disabled:cursor-wait disabled:opacity-60">
+			<h2 id="crawl-form-heading" class="mb-5 flex items-center gap-2 font-display text-[26px] font-medium leading-[1.2]">
+				<span>Check your site</span>
+			</h2>
+			<div class="relative">
+				<textarea id="url" name="url" inputmode="url" autocomplete="url" required rows="9" aria-label="Website addresses" placeholder="Enter website addresses..." class="block h-52 min-h-32 w-full resize-y rounded-md bg-white px-4 pb-14 pt-3 type-content text-ink shadow-sm ring-1 ring-inset ring-ink/15 outline-none placeholder:text-ink/40 focus:ring-2 focus:ring-inset focus:ring-action"></textarea>
+				<button type="submit" aria-label="Start crawls" aria-keyshortcuts="Control+Enter Meta+Enter" title="Start crawls" class="absolute bottom-3 right-3 grid h-9 w-24 place-items-center rounded bg-action px-3 py-2 text-white shadow-sm hover:bg-action/90 active:bg-action/80 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 disabled:cursor-wait disabled:opacity-60">
 					<svg class="submit-label size-5 in-[.htmx-request]:opacity-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
 					<span class="submit-progress absolute inset-0 hidden items-center justify-center type-meta in-[.htmx-request]:inline-flex">Queuing...</span>
 				</button>
@@ -343,13 +346,22 @@ templ CrawlRow(crawl job.Crawl) {
 }
 
 templ CrawlResults(crawl job.Crawl) {
-	<section aria-labelledby="results-heading" class="results-filter pt-7 [&:has(.filter-warnings:checked)_.result-group:not([data-warning=true])]:hidden">
-		<div class="pb-6">
-			<div class="min-w-0">
-				<p class="mb-2 grid w-full max-w-xs grid-cols-3 items-center type-content text-action"><span>Results</span><span class="type-meta text-center text-ink/40" title={ crawl.ID }>{ shortCrawlID(crawl.ID) }</span><span class={ resultStatusClass(crawl.Status) + " text-right" }>{ string(crawl.Status) }</span></p>
-				<h1 id="results-heading" class="truncate type-content font-medium">{ displayHost(crawl.URL) }</h1>
-				<a href={ templpkg.SafeURL(crawl.URL) } target="_blank" rel="noreferrer" class="mt-2 block truncate type-content text-ink/45 hover:text-action">{ crawl.URL }</a>
+	<section aria-labelledby="results-heading" class="results-filter pt-12 [&:has(.filter-warnings:checked)_.result-group:not([data-warning=true])]:hidden">
+		<h1 id="results-heading" class="mb-3 font-display text-[26px] font-medium leading-[1.2]">Results</h1>
+		<div class="w-full min-w-0 rounded-lg bg-lime-900/25 px-5 py-3 sm:px-6 lg:w-3/4">
+			<p class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1"><span class="type-meta text-ink/60" title={ crawl.ID }>{ shortCrawlID(crawl.ID) }</span><span class={ resultStatusClass(crawl.Status) }>{ string(crawl.Status) }</span></p>
+			<div class="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
+				<a href={ templpkg.SafeURL(crawl.URL) } target="_blank" rel="noreferrer" class="min-w-0 break-all type-content text-ink/65 hover:text-action">{ crawl.URL }</a>
+				<span class="min-w-0 break-all type-content font-medium">{ displayHost(crawl.URL) }</span>
 			</div>
+			if crawl.Status == job.StatusCompleted && crawl.Result != nil {
+				<dl class="mt-4 grid grid-cols-2 gap-y-3 sm:grid-cols-4">
+					@Metric("Checked", strconv.Itoa(len(crawl.Result.Links)), false)
+					@Metric("Warnings", strconv.Itoa(len(crawl.Result.Warnings())), true)
+					@Metric("Duration", formatDuration(crawl.Result.Duration), false)
+					@Metric("4xx / 5xx", errorCount(crawl), true)
+				</dl>
+			}
 		</div>
 		if crawl.Status == job.StatusQueued || crawl.Status == job.StatusRunning {
 			<div class="py-8" hx-get={ "/crawls/" + url.PathEscape(crawl.ID) + "/results" } hx-trigger="every 1s" hx-target="#results" hx-swap="innerHTML">
@@ -368,13 +380,7 @@ templ CrawlResults(crawl job.Crawl) {
 }
 
 templ CrawlSummary(crawl job.Crawl) {
-	<div>
-		<dl class="mb-5 grid grid-cols-2 py-6 sm:grid-cols-4">
-			@Metric("Checked", strconv.Itoa(len(crawl.Result.Links)), false)
-			@Metric("Warnings", strconv.Itoa(len(crawl.Result.Warnings())), true)
-			@Metric("Duration", formatDuration(crawl.Result.Duration), false)
-			@Metric("4xx / 5xx", errorCount(crawl), true)
-		</dl>
+	<div class="mt-5">
 		<div class="flex flex-col gap-3 sm:flex-row sm:items-center">
 			<fieldset class="flex items-center gap-0 rounded-md border border-[#e3e3e3] bg-surface p-[3px]" aria-label="Filter results">
 				if len(crawl.Result.Warnings()) == 0 {
@@ -405,7 +411,7 @@ templ Metric(label string, value string, warning bool) {
 templ ResultTable(crawlID string, links []crawler.LinkResult) {
 	<div class="overflow-x-auto pt-5">
 		<table class="w-full min-w-[42rem] border-collapse text-left type-content [&_.result-row_td]:py-3">
-			<thead class="border-b border-[#dedede]"><tr class="type-meta text-ink/40"><th class="pb-3 pr-5 font-normal">Address</th><th class="px-3 pb-3 font-normal">Status</th><th class="px-3 pb-3 font-normal">Type</th><th class="px-3 pb-3 text-right font-normal">Time</th><th class="pb-3 pl-3 text-right font-normal">Size</th></tr></thead>
+			<thead class="border-b border-[#dedede]"><tr class="type-meta text-ink/40"><th class="pb-3 pr-6 font-normal">Address</th><th class="w-px whitespace-nowrap pb-3 pr-4 font-normal">Status</th><th class="w-px whitespace-nowrap pb-3 pr-4 font-normal">Type</th><th class="w-px whitespace-nowrap pb-3 pr-4 text-right font-normal">Time</th><th class="w-px whitespace-nowrap pb-3 text-right font-normal">Size</th></tr></thead>
 			for index, link := range links {
 				<tbody class="result-group" data-warning={ strconv.FormatBool(isWarningResult(link)) } data-address={ link.URL }>
 					if len(link.Backlinks) > 0 {
@@ -437,7 +443,7 @@ templ ResultTable(crawlID string, links []crawler.LinkResult) {
 }
 
 templ ResultCells(link crawler.LinkResult, expandable bool) {
-	<td class="max-w-md py-2 pr-5">
+	<td class="max-w-md py-2 pr-6">
 		<div class="flex min-w-0 items-center gap-2">
 			if expandable {
 				<svg class="size-3 shrink-0 transition-transform group-aria-expanded:rotate-90" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
@@ -452,7 +458,7 @@ templ ResultCells(link crawler.LinkResult, expandable bool) {
 		</div>
 	</td>
 	<td class={ resultStatusValueClass(link) }>{ resultStatus(link) }</td>
-	<td class="max-w-32 truncate px-3 py-2 type-meta text-ink/50">{ link.ResponseType }</td>
+	<td class="w-px whitespace-nowrap py-2 pr-4 type-meta text-ink/50"><span class="block w-[90px] truncate" title={ link.ResponseType }>{ link.ResponseType }</span></td>
 	<td class={ resultTimeClass(link.Slow) }>{ formatMilliseconds(link.ResponseTime) }</td>
 	<td class={ resultSizeClass(link.Oversize) }>{ formatSize(link.ResponseSize) }</td>
 }
@@ -460,7 +466,7 @@ templ ResultCells(link crawler.LinkResult, expandable bool) {
 templ BacklinksRow(index int, backlinks []string) {
 	<tr id={ backlinksRowID(index) } class="bg-action/[0.035]">
 		<td colspan="5" class="pb-4 pl-5 pr-3 pt-1">
-			<div class="border-l-2 border-action/35 pl-5">
+			<div class="pl-2">
 				<p class="mb-2 type-content text-ink/40">Backlinks</p>
 				<ul class="space-y-1.5">
 					for _, backlink := range backlinks {
@@ -539,7 +545,7 @@ func metricValueClass(warning bool) string {
 }
 
 func resultStatusValueClass(link crawler.LinkResult) string {
-	class := "px-3 py-2 type-meta"
+	class := "w-px whitespace-nowrap py-2 pr-4 type-meta"
 	if link.Err != nil || link.StatusCode < 200 || link.StatusCode > 299 {
 		return class + " text-amber-700"
 	}
@@ -547,7 +553,7 @@ func resultStatusValueClass(link crawler.LinkResult) string {
 }
 
 func resultTimeClass(slow bool) string {
-	class := "px-3 py-2 text-right type-meta"
+	class := "w-px whitespace-nowrap py-2 pr-4 text-right type-meta"
 	if slow {
 		return class + " text-amber-700"
 	}
@@ -555,7 +561,7 @@ func resultTimeClass(slow bool) string {
 }
 
 func resultSizeClass(oversize bool) string {
-	class := "py-2 pl-3 text-right type-meta"
+	class := "w-px whitespace-nowrap py-2 text-right type-meta"
 	if oversize {
 		return class + " text-amber-700"
 	}
