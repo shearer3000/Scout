@@ -40,7 +40,7 @@ func Page(crawls []job.Crawl) templ.Component {
 			templ_7745c5c3_Var1 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<!doctype html><html lang=\"en\" class=\"scheme-light\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>scout</title><link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin><link href=\"https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap\" rel=\"stylesheet\"><link href=\"https://fonts.googleapis.com/css2?family=Geist:wght@400;500&display=swap\" rel=\"stylesheet\"><link href=\"https://fonts.googleapis.com/css2?family=Lora:wght@500&display=swap\" rel=\"stylesheet\"><script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script><script src=\"https://unpkg.com/htmx.org@4.0.0/dist/htmx.min.js\"></script><style type=\"text/tailwindcss\">\r\n\t\t\t\t@theme {\r\n\t\t\t\t\t--font-content: \"Geist\", sans-serif;\r\n\t\t\t\t\t--font-system: \"DM Mono\", monospace;\r\n\t\t\t\t\t--font-display: \"Lora\", serif;\r\n\t\t\t\t\t--animate-arrive: arrive 350ms ease-out both;\r\n\t\t\t\t\t@keyframes arrive {\r\n\t\t\t\t\t\tfrom { opacity: 0; transform: translateY(6px); }\r\n\t\t\t\t\t\tto { opacity: 1; transform: translateY(0); }\r\n\t\t\t\t\t}\r\n\t\t\t\t\t--color-ink: #202020;\r\n\t\t\t\t\t--color-line: #e8e8e8;\r\n\t\t\t\t\t--color-surface: #fafafa;\r\n\t\t\t\t\t--color-beta: #000000;\r\n\t\t\t\t\t--color-action: #252525;\r\n\t\t\t\t\t--color-success: oklch(70.4% 0.14 182.503);\r\n\t\t\t\t\t--color-running: #39ff14;\r\n\t\t\t\t\t--color-danger: #c5442d;\r\n\t\t\t\t}\r\n\t\t\t\t@utility type-content {\r\n\t\t\t\t\tfont-family: var(--font-content);\r\n\t\t\t\t\tfont-size: 0.875rem;\r\n\t\t\t\t\tline-height: 1.25rem;\r\n\t\t\t\t}\r\n\t\t\t\t@utility type-meta {\r\n\t\t\t\t\tfont-family: var(--font-system);\r\n\t\t\t\t\tfont-size: 0.75rem;\r\n\t\t\t\t\tline-height: 1rem;\r\n\t\t\t\t}\r\n\t\t\t</style><script>\r\n\t\t\t\tfunction openCrawlModal() {\r\n\t\t\t\t\tconst modal = document.getElementById(\"crawl-modal\");\r\n\t\t\t\t\tmodal.showModal();\r\n\t\t\t\t\trequestAnimationFrame(() => document.getElementById(\"url\").focus());\r\n\t\t\t\t}\r\n\t\t\t\tfunction closeCrawlModal() {\r\n\t\t\t\t\tdocument.getElementById(\"crawl-modal\").close();\r\n\t\t\t\t}\r\n\t\t\t\tfunction submitCrawlFormWithKeyboard(event, form) {\r\n\t\t\t\t\tif (event.key !== \"Enter\" || (!event.ctrlKey && !event.metaKey) || event.isComposing) return;\r\n\t\t\t\t\tevent.preventDefault();\r\n\t\t\t\t\tform.requestSubmit();\r\n\t\t\t\t}\r\n\t\t\t\tfunction parseCrawlAddresses(input) {\r\n\t\t\t\t\treturn input.split(/[\\s,]+/).map((address) => address.trim()).filter((address) => {\r\n\t\t\t\t\t\tif (!address) return false;\r\n\t\t\t\t\t\tconst candidate = address.includes(\"://\") ? address : `https://${address.replace(/^\\/\\//, \"\")}`;\r\n\t\t\t\t\t\ttry {\r\n\t\t\t\t\t\t\tconst parsed = new URL(candidate);\r\n\t\t\t\t\t\t\treturn (parsed.protocol === \"http:\" || parsed.protocol === \"https:\") && parsed.hostname;\r\n\t\t\t\t\t\t} catch {\r\n\t\t\t\t\t\t\treturn false;\r\n\t\t\t\t\t\t}\r\n\t\t\t\t\t});\r\n\t\t\t\t}\r\n\t\t\t\tasync function submitCrawls(event, form) {\r\n\t\t\t\t\tevent.preventDefault();\r\n\t\t\t\t\tconst addresses = parseCrawlAddresses(form.elements.url.value);\r\n\t\t\t\t\tconst error = form.querySelector(\"#form-error\");\r\n\t\t\t\t\tconst submitButton = form.querySelector(\"button[type=submit]\");\r\n\t\t\t\t\tif (addresses.length === 0) {\r\n\t\t\t\t\t\terror.innerHTML = '<p class=\"rounded-md bg-danger/20 px-3 py-2 type-content text-ink\">Enter at least one HTTP or HTTPS address.</p>';\r\n\t\t\t\t\t\treturn;\r\n\t\t\t\t\t}\r\n\r\n\t\t\t\t\terror.replaceChildren();\r\n\t\t\t\t\tform.classList.add(\"htmx-request\");\r\n\t\t\t\t\tif (submitButton) submitButton.disabled = true;\r\n\t\t\t\t\tconst media = form.elements.media.checked;\r\n\t\t\t\t\tconst single = form.elements.single?.checked ?? false;\r\n\t\t\t\t\tconst outcomes = await Promise.all(addresses.map(async (address) => {\r\n\t\t\t\t\t\tconst body = new URLSearchParams({ url: address });\r\n\t\t\t\t\t\tif (media) body.set(\"media\", \"on\");\r\n\t\t\t\t\t\tif (single) body.set(\"single\", \"on\");\r\n\t\t\t\t\t\ttry {\r\n\t\t\t\t\t\t\tconst response = await fetch(\"/crawls\", {\r\n\t\t\t\t\t\t\t\tmethod: \"POST\",\r\n\t\t\t\t\t\t\t\theaders: { \"Content-Type\": \"application/x-www-form-urlencoded\" },\r\n\t\t\t\t\t\t\t\tbody,\r\n\t\t\t\t\t\t\t});\r\n\t\t\t\t\t\t\tconst template = document.createElement(\"template\");\r\n\t\t\t\t\t\t\ttemplate.innerHTML = await response.text();\r\n\t\t\t\t\t\t\tconst row = template.content.querySelector('[id^=\"crawl-\"]');\r\n\t\t\t\t\t\t\tif (!response.ok || !row) throw new Error();\r\n\t\t\t\t\t\t\treturn { address, row };\r\n\t\t\t\t\t\t} catch {\r\n\t\t\t\t\t\t\treturn { address };\r\n\t\t\t\t\t\t}\r\n\t\t\t\t\t}));\r\n\r\n\t\t\t\t\tconst successful = outcomes.filter((outcome) => outcome.row);\r\n\t\t\t\t\tconst failed = outcomes.filter((outcome) => !outcome.row);\r\n\t\t\t\t\tif (successful.length > 0) {\r\n\t\t\t\t\t\tdocument.getElementById(\"empty-state\")?.remove();\r\n\t\t\t\t\t\tconst crawlList = document.getElementById(\"crawl-list\");\r\n\t\t\t\t\t\tcrawlList.prepend(...successful.map((outcome) => outcome.row));\r\n\t\t\t\t\t\tsuccessful.forEach((outcome) => htmx.process(outcome.row));\r\n\t\t\t\t\t}\r\n\t\t\t\t\tform.classList.remove(\"htmx-request\");\r\n\t\t\t\t\tif (submitButton) submitButton.disabled = false;\r\n\t\t\t\t\tif (failed.length === 0) {\r\n\t\t\t\t\t\tif (form.id === \"crawl-form\") closeCrawlModal();\r\n\t\t\t\t\t\tform.reset();\r\n\t\t\t\t\t\tif (form.id === \"quick-crawl-form\") form.elements.url.focus();\r\n\t\t\t\t\t} else {\r\n\t\t\t\t\t\tform.elements.url.value = failed.map((outcome) => outcome.address).join(\"\\n\");\r\n\t\t\t\t\t\terror.innerHTML = `<p class=\"rounded-md bg-danger/20 px-3 py-2 type-content text-ink\">Unable to queue ${failed.length} ${failed.length === 1 ? \"address\" : \"addresses\"}.</p>`;\r\n\t\t\t\t\t}\r\n\t\t\t\t}\r\n\t\t\t\tfunction toggleBacklinks(event, row) {\r\n\t\t\t\t\tif (event.target.closest(\"a\")) return;\r\n\t\t\t\t\tconst backlinks = document.getElementById(row.getAttribute(\"aria-controls\"));\r\n\t\t\t\t\tconst expanded = row.getAttribute(\"aria-expanded\") === \"true\";\r\n\t\t\t\t\trow.setAttribute(\"aria-expanded\", String(!expanded));\r\n\t\t\t\t\tbacklinks.classList.toggle(\"hidden\", expanded);\r\n\t\t\t\t}\r\n\t\t\t\tfunction toggleBacklinksWithKeyboard(event, row) {\r\n\t\t\t\t\tif (event.key !== \"Enter\" && event.key !== \" \") return;\r\n\t\t\t\t\tevent.preventDefault();\r\n\t\t\t\t\trow.click();\r\n\t\t\t\t}\r\n\t\t\t\tfunction filterAddresses(input) {\r\n\t\t\t\t\tconst query = input.value.trim().toLowerCase();\r\n\t\t\t\t\tinput.closest(\".results-filter\").querySelectorAll(\".result-group\").forEach((group) => {\r\n\t\t\t\t\t\tgroup.hidden = !group.dataset.address.toLowerCase().includes(query);\r\n\t\t\t\t\t});\r\n\t\t\t\t}\r\n\t\t\t\tfunction resetActiveCrawl() {\r\n\t\t\t\t\tdocument.querySelectorAll('.activity-item[aria-current]').forEach((item) => item.removeAttribute(\"aria-current\"));\r\n\t\t\t\t}\r\n\t\t\t\tfunction resetFromActivityPanel(event) {\r\n\t\t\t\t\tif (event.target.closest(\"button, a\")) return;\r\n\t\t\t\t\tdocument.querySelector('[aria-label=\"Scout home\"]').click();\r\n\t\t\t\t}\r\n\t\t\t\tdocument.addEventListener(\"keydown\", function (event) {\r\n\t\t\t\t\tconst modal = document.getElementById(\"crawl-modal\");\r\n\t\t\t\t\tif (event.ctrlKey && event.key.toLowerCase() === \"k\") {\r\n\t\t\t\t\t\tevent.preventDefault();\r\n\t\t\t\t\t\topenCrawlModal();\r\n\t\t\t\t\t} else if (event.key === \"Escape\" && modal.open) {\r\n\t\t\t\t\t\tevent.preventDefault();\r\n\t\t\t\t\t\tcloseCrawlModal();\r\n\t\t\t\t\t}\r\n\t\t\t\t});\r\n\t\t\t\tdocument.addEventListener(\"htmx:after:request\", function (event) {\r\n\t\t\t\t\tconst context = event.detail.ctx;\r\n\t\t\t\t\tconst source = context.sourceElement;\r\n\t\t\t\t\tif (context.response.raw.ok && source.id === \"crawl-form\") {\r\n\t\t\t\t\t\tcloseCrawlModal();\r\n\t\t\t\t\t\tsource.reset();\r\n\t\t\t\t\t} else if (context.response.raw.ok && source.classList.contains(\"activity-item\")) {\r\n\t\t\t\t\t\tdocument.querySelectorAll(\".activity-item[aria-current]\").forEach((item) => item.removeAttribute(\"aria-current\"));\r\n\t\t\t\t\t\tsource.setAttribute(\"aria-current\", \"true\");\r\n\t\t\t\t\t}\r\n\t\t\t\t});\r\n\t\t\t</script></head><body class=\"min-h-screen bg-surface type-content tracking-normal text-ink antialiased [&_button]:cursor-pointer [&_button]:outline-none\"><div class=\"app-shell grid min-h-screen w-full grid-rows-[auto_auto_1fr] lg:grid-cols-[350px_minmax(0,1fr)] lg:grid-rows-[auto_1fr]\"><header class=\"border-b border-line bg-surface px-8 py-[18px] lg:col-start-1 lg:row-start-1 lg:border-b-0 lg:border-r lg:p-7\"><a href=\"/\" onclick=\"resetActiveCrawl()\" class=\"inline-flex items-center gap-2.5\" aria-label=\"Scout home\"><span class=\"font-display text-[26px] font-medium leading-[1.2]\">scout</span> <span class=\"ml-1 rounded bg-beta px-[5px] py-1 font-system text-[9px] font-medium leading-none text-white\">beta</span></a></header><main id=\"results\" class=\"row-start-3 min-w-0 px-6 pb-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:px-10 lg:pb-12\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<!doctype html><html lang=\"en\" class=\"scheme-light\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>scout</title><link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin><link href=\"https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap\" rel=\"stylesheet\"><link href=\"https://fonts.googleapis.com/css2?family=Geist:wght@400;500&display=swap\" rel=\"stylesheet\"><link href=\"https://fonts.googleapis.com/css2?family=Lora:wght@500&display=swap\" rel=\"stylesheet\"><script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script><script src=\"https://unpkg.com/htmx.org@4.0.0/dist/htmx.min.js\"></script><style type=\"text/tailwindcss\">\r\n\t\t\t\t@theme {\r\n\t\t\t\t\t--font-content: \"Geist\", sans-serif;\r\n\t\t\t\t\t--font-system: \"DM Mono\", monospace;\r\n\t\t\t\t\t--font-display: \"Lora\", serif;\r\n\t\t\t\t\t--animate-arrive: arrive 350ms ease-out both;\r\n\t\t\t\t\t@keyframes arrive {\r\n\t\t\t\t\t\tfrom { opacity: 0; transform: translateY(6px); }\r\n\t\t\t\t\t\tto { opacity: 1; transform: translateY(0); }\r\n\t\t\t\t\t}\r\n\t\t\t\t\t--color-ink: #202020;\r\n\t\t\t\t\t--color-line: #e8e8e8;\r\n\t\t\t\t\t--color-surface: #fafafa;\r\n\t\t\t\t\t--color-beta: #000000;\r\n\t\t\t\t\t--color-action: #252525;\r\n\t\t\t\t\t--color-success: oklch(70.4% 0.14 182.503);\r\n\t\t\t\t\t--color-running: #39ff14;\r\n\t\t\t\t\t--color-danger: #c5442d;\r\n\t\t\t\t}\r\n\t\t\t\t@utility type-content {\r\n\t\t\t\t\tfont-family: var(--font-content);\r\n\t\t\t\t\tfont-size: 0.875rem;\r\n\t\t\t\t\tline-height: 1.25rem;\r\n\t\t\t\t}\r\n\t\t\t\t@utility type-meta {\r\n\t\t\t\t\tfont-family: var(--font-system);\r\n\t\t\t\t\tfont-size: 0.75rem;\r\n\t\t\t\t\tline-height: 1rem;\r\n\t\t\t\t}\r\n\t\t\t</style><script>\r\n\t\t\t\tfunction openCrawlModal() {\r\n\t\t\t\t\tconst modal = document.getElementById(\"crawl-modal\");\r\n\t\t\t\t\tmodal.showModal();\r\n\t\t\t\t\trequestAnimationFrame(() => document.getElementById(\"url\").focus());\r\n\t\t\t\t}\r\n\t\t\t\tfunction closeCrawlModal() {\r\n\t\t\t\t\tdocument.getElementById(\"crawl-modal\").close();\r\n\t\t\t\t}\r\n\t\t\t\tfunction submitCrawlFormWithKeyboard(event, form) {\r\n\t\t\t\t\tif (event.key !== \"Enter\" || (!event.ctrlKey && !event.metaKey) || event.isComposing) return;\r\n\t\t\t\t\tevent.preventDefault();\r\n\t\t\t\t\tform.requestSubmit();\r\n\t\t\t\t}\r\n\t\t\t\tfunction parseCrawlAddresses(input) {\r\n\t\t\t\t\treturn input.split(/[\\s,]+/).map((address) => address.trim()).filter((address) => {\r\n\t\t\t\t\t\tif (!address) return false;\r\n\t\t\t\t\t\tconst candidate = address.includes(\"://\") ? address : `https://${address.replace(/^\\/\\//, \"\")}`;\r\n\t\t\t\t\t\ttry {\r\n\t\t\t\t\t\t\tconst parsed = new URL(candidate);\r\n\t\t\t\t\t\t\treturn (parsed.protocol === \"http:\" || parsed.protocol === \"https:\") && parsed.hostname;\r\n\t\t\t\t\t\t} catch {\r\n\t\t\t\t\t\t\treturn false;\r\n\t\t\t\t\t\t}\r\n\t\t\t\t\t});\r\n\t\t\t\t}\r\n\t\t\t\tasync function submitCrawls(event, form) {\r\n\t\t\t\t\tevent.preventDefault();\r\n\t\t\t\t\tconst addresses = parseCrawlAddresses(form.elements.url.value);\r\n\t\t\t\t\tconst error = form.querySelector(\"#form-error\");\r\n\t\t\t\t\tconst submitButton = form.querySelector(\"button[type=submit]\");\r\n\t\t\t\t\tif (addresses.length === 0) {\r\n\t\t\t\t\t\terror.innerHTML = '<p class=\"rounded-md bg-danger/20 px-3 py-2 type-content text-ink\">Enter at least one HTTP or HTTPS address.</p>';\r\n\t\t\t\t\t\treturn;\r\n\t\t\t\t\t}\r\n\r\n\t\t\t\t\terror.replaceChildren();\r\n\t\t\t\t\tform.classList.add(\"htmx-request\");\r\n\t\t\t\t\tif (submitButton) submitButton.disabled = true;\r\n\t\t\t\t\tconst media = form.elements.media.checked;\r\n\t\t\t\t\tconst single = form.elements.single?.checked ?? false;\r\n\t\t\t\t\tconst outcomes = await Promise.all(addresses.map(async (address) => {\r\n\t\t\t\t\t\tconst body = new URLSearchParams({ url: address });\r\n\t\t\t\t\t\tif (media) body.set(\"media\", \"on\");\r\n\t\t\t\t\t\tif (single) body.set(\"single\", \"on\");\r\n\t\t\t\t\t\ttry {\r\n\t\t\t\t\t\t\tconst response = await fetch(\"/crawls\", {\r\n\t\t\t\t\t\t\t\tmethod: \"POST\",\r\n\t\t\t\t\t\t\t\theaders: { \"Content-Type\": \"application/x-www-form-urlencoded\" },\r\n\t\t\t\t\t\t\t\tbody,\r\n\t\t\t\t\t\t\t});\r\n\t\t\t\t\t\t\tconst template = document.createElement(\"template\");\r\n\t\t\t\t\t\t\ttemplate.innerHTML = await response.text();\r\n\t\t\t\t\t\t\tconst row = template.content.querySelector('[id^=\"crawl-\"]');\r\n\t\t\t\t\t\t\tif (!response.ok || !row) throw new Error();\r\n\t\t\t\t\t\t\treturn { address, row };\r\n\t\t\t\t\t\t} catch {\r\n\t\t\t\t\t\t\treturn { address };\r\n\t\t\t\t\t\t}\r\n\t\t\t\t\t}));\r\n\r\n\t\t\t\t\tconst successful = outcomes.filter((outcome) => outcome.row);\r\n\t\t\t\t\tconst failed = outcomes.filter((outcome) => !outcome.row);\r\n\t\t\t\t\tif (successful.length > 0) {\r\n\t\t\t\t\t\tdocument.getElementById(\"empty-state\")?.remove();\r\n\t\t\t\t\t\tconst crawlList = document.getElementById(\"crawl-list\");\r\n\t\t\t\t\t\tcrawlList.prepend(...successful.map((outcome) => outcome.row));\r\n\t\t\t\t\t\tsuccessful.forEach((outcome) => htmx.process(outcome.row));\r\n\t\t\t\t\t}\r\n\t\t\t\t\tform.classList.remove(\"htmx-request\");\r\n\t\t\t\t\tif (submitButton) submitButton.disabled = false;\r\n\t\t\t\t\tif (failed.length === 0) {\r\n\t\t\t\t\t\tif (form.id === \"crawl-form\") closeCrawlModal();\r\n\t\t\t\t\t\tform.reset();\r\n\t\t\t\t\t\tif (form.id === \"quick-crawl-form\") form.elements.url.focus();\r\n\t\t\t\t\t} else {\r\n\t\t\t\t\t\tform.elements.url.value = failed.map((outcome) => outcome.address).join(\"\\n\");\r\n\t\t\t\t\t\terror.innerHTML = `<p class=\"rounded-md bg-danger/20 px-3 py-2 type-content text-ink\">Unable to queue ${failed.length} ${failed.length === 1 ? \"address\" : \"addresses\"}.</p>`;\r\n\t\t\t\t\t}\r\n\t\t\t\t}\r\n\t\t\t\tfunction toggleBacklinks(event, row) {\r\n\t\t\t\t\tif (event.target.closest(\"a\")) return;\r\n\t\t\t\t\tconst backlinks = document.getElementById(row.getAttribute(\"aria-controls\"));\r\n\t\t\t\t\tconst expanded = row.getAttribute(\"aria-expanded\") === \"true\";\r\n\t\t\t\t\trow.setAttribute(\"aria-expanded\", String(!expanded));\r\n\t\t\t\t\tbacklinks.classList.toggle(\"hidden\", expanded);\r\n\t\t\t\t}\r\n\t\t\t\tfunction toggleBacklinksWithKeyboard(event, row) {\r\n\t\t\t\t\tif (event.key !== \"Enter\" && event.key !== \" \") return;\r\n\t\t\t\t\tevent.preventDefault();\r\n\t\t\t\t\trow.click();\r\n\t\t\t\t}\r\n\t\t\t\tfunction filterAddresses(input) {\r\n\t\t\t\t\tconst query = input.value.trim().toLowerCase();\r\n\t\t\t\t\tinput.closest(\".results-filter\").querySelectorAll(\".result-group\").forEach((group) => {\r\n\t\t\t\t\t\tgroup.hidden = !group.dataset.address.toLowerCase().includes(query) && !group.dataset.displayAddress.toLowerCase().includes(query);\r\n\t\t\t\t\t});\r\n\t\t\t\t}\r\n\t\t\t\tfunction resetActiveCrawl() {\r\n\t\t\t\t\tdocument.querySelectorAll('.activity-item[aria-current]').forEach((item) => item.removeAttribute(\"aria-current\"));\r\n\t\t\t\t}\r\n\t\t\t\tfunction resetFromActivityPanel(event) {\r\n\t\t\t\t\tif (event.target.closest(\"button, a\")) return;\r\n\t\t\t\t\tdocument.querySelector('[aria-label=\"Scout home\"]').click();\r\n\t\t\t\t}\r\n\t\t\t\tdocument.addEventListener(\"keydown\", function (event) {\r\n\t\t\t\t\tconst modal = document.getElementById(\"crawl-modal\");\r\n\t\t\t\t\tif (event.ctrlKey && event.key.toLowerCase() === \"k\") {\r\n\t\t\t\t\t\tevent.preventDefault();\r\n\t\t\t\t\t\topenCrawlModal();\r\n\t\t\t\t\t} else if (event.key === \"Escape\" && modal.open) {\r\n\t\t\t\t\t\tevent.preventDefault();\r\n\t\t\t\t\t\tcloseCrawlModal();\r\n\t\t\t\t\t}\r\n\t\t\t\t});\r\n\t\t\t\tdocument.addEventListener(\"htmx:after:request\", function (event) {\r\n\t\t\t\t\tconst context = event.detail.ctx;\r\n\t\t\t\t\tconst source = context.sourceElement;\r\n\t\t\t\t\tif (context.response.raw.ok && source.id === \"crawl-form\") {\r\n\t\t\t\t\t\tcloseCrawlModal();\r\n\t\t\t\t\t\tsource.reset();\r\n\t\t\t\t\t} else if (context.response.raw.ok && source.classList.contains(\"activity-item\")) {\r\n\t\t\t\t\t\tdocument.querySelectorAll(\".activity-item[aria-current]\").forEach((item) => item.removeAttribute(\"aria-current\"));\r\n\t\t\t\t\t\tsource.setAttribute(\"aria-current\", \"true\");\r\n\t\t\t\t\t}\r\n\t\t\t\t});\r\n\t\t\t</script></head><body class=\"min-h-screen bg-surface type-content tracking-normal text-ink antialiased [&_button]:cursor-pointer [&_button]:outline-none\"><div class=\"app-shell grid min-h-screen w-full grid-rows-[auto_auto_1fr] lg:grid-cols-[350px_minmax(0,1fr)] lg:grid-rows-[auto_1fr]\"><header class=\"border-b border-line bg-surface px-8 py-[18px] lg:col-start-1 lg:row-start-1 lg:border-b-0 lg:border-r lg:p-7\"><a href=\"/\" onclick=\"resetActiveCrawl()\" class=\"inline-flex items-center gap-2.5\" aria-label=\"Scout home\"><span class=\"font-display text-[26px] font-medium leading-[1.2]\">scout</span> <span class=\"ml-1 rounded bg-beta px-[5px] py-1 font-system text-[9px] font-medium leading-none text-white\">beta</span></a></header><main id=\"results\" class=\"row-start-3 min-w-0 px-6 pb-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:px-10 lg:pb-12\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -662,9 +662,9 @@ func CrawlResults(crawl job.Crawl) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var32 string
-		templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(crawl.URL)
+		templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(crawler.DisplayURL(crawl.URL))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 354, Col: 157}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 354, Col: 177}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
 		if templ_7745c5c3_Err != nil {
@@ -1121,51 +1121,64 @@ func ResultTable(crawlID string, links []crawler.LinkResult) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 85, "\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 85, "\" data-display-address=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var57 string
+			templ_7745c5c3_Var57, templ_7745c5c3_Err = templ.ResolveAttributeValue(crawler.DisplayURL(link.URL))
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 416, Col: 168}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var57)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 86, "\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if len(link.Backlinks) > 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 86, "<tr class=\"result-row group cursor-pointer border-b border-[#eee] bg-surface hover:bg-[#f4f4f4] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink/25\" role=\"button\" tabindex=\"0\" aria-expanded=\"false\" aria-controls=\"")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var57 string
-				templ_7745c5c3_Var57, templ_7745c5c3_Err = templ.ResolveAttributeValue(backlinksRowID(index))
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 423, Col: 44}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var57)
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 87, "\" hx-get=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 87, "<tr class=\"result-row group cursor-pointer border-b border-[#eee] bg-surface hover:bg-[#f4f4f4] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink/25\" role=\"button\" tabindex=\"0\" aria-expanded=\"false\" aria-controls=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var58 string
-				templ_7745c5c3_Var58, templ_7745c5c3_Err = templ.ResolveAttributeValue("/crawls/" + url.PathEscape(crawlID) + "/results/" + strconv.Itoa(index) + "/backlinks")
+				templ_7745c5c3_Var58, templ_7745c5c3_Err = templ.ResolveAttributeValue(backlinksRowID(index))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 424, Col: 103}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 423, Col: 44}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var58)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 88, "\" hx-trigger=\"click once\" hx-target=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 88, "\" hx-get=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var59 string
-				templ_7745c5c3_Var59, templ_7745c5c3_Err = templ.ResolveAttributeValue("#" + backlinksRowID(index))
+				templ_7745c5c3_Var59, templ_7745c5c3_Err = templ.ResolveAttributeValue("/crawls/" + url.PathEscape(crawlID) + "/results/" + strconv.Itoa(index) + "/backlinks")
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 426, Col: 46}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 424, Col: 103}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var59)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 89, "\" hx-swap=\"outerHTML\" onclick=\"toggleBacklinks(event, this)\" onkeydown=\"toggleBacklinksWithKeyboard(event, this)\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 89, "\" hx-trigger=\"click once\" hx-target=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var60 string
+				templ_7745c5c3_Var60, templ_7745c5c3_Err = templ.ResolveAttributeValue("#" + backlinksRowID(index))
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 426, Col: 46}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var60)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 90, "\" hx-swap=\"outerHTML\" onclick=\"toggleBacklinks(event, this)\" onkeydown=\"toggleBacklinksWithKeyboard(event, this)\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -1173,25 +1186,25 @@ func ResultTable(crawlID string, links []crawler.LinkResult) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 90, "</tr><tr id=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 91, "</tr><tr id=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var60 string
-				templ_7745c5c3_Var60, templ_7745c5c3_Err = templ.ResolveAttributeValue(backlinksRowID(index))
+				var templ_7745c5c3_Var61 string
+				templ_7745c5c3_Var61, templ_7745c5c3_Err = templ.ResolveAttributeValue(backlinksRowID(index))
 				if templ_7745c5c3_Err != nil {
 					return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 433, Col: 36}
 				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var60)
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var61)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 91, "\" class=\"hidden\"><td colspan=\"5\"></td></tr>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 92, "\" class=\"hidden\"><td colspan=\"5\"></td></tr>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 92, "<tr class=\"result-row border-b border-[#eee] bg-white hover:bg-[#f4f4f4]\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 93, "<tr class=\"result-row border-b border-[#eee] bg-white hover:bg-[#f4f4f4]\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -1199,17 +1212,17 @@ func ResultTable(crawlID string, links []crawler.LinkResult) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 93, "</tr>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 94, "</tr>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 94, "</tbody>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 95, "</tbody>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 95, "</table></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 96, "</table></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1233,215 +1246,215 @@ func ResultCells(link crawler.LinkResult, expandable bool) templ.Component {
 			}()
 		}
 		ctx = templ.InitializeContext(ctx)
-		templ_7745c5c3_Var61 := templ.GetChildren(ctx)
-		if templ_7745c5c3_Var61 == nil {
-			templ_7745c5c3_Var61 = templ.NopComponent
+		templ_7745c5c3_Var62 := templ.GetChildren(ctx)
+		if templ_7745c5c3_Var62 == nil {
+			templ_7745c5c3_Var62 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 96, "<td class=\"max-w-md py-2 pr-6\"><div class=\"flex min-w-0 items-center gap-2\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 97, "<td class=\"max-w-md py-2 pr-6\"><div class=\"flex min-w-0 items-center gap-2\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		if expandable {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 97, "<svg class=\"size-3 shrink-0 transition-transform group-aria-expanded:rotate-90\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m9 18 6-6-6-6\"></path></svg> ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 98, "<svg class=\"size-3 shrink-0 transition-transform group-aria-expanded:rotate-90\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m9 18 6-6-6-6\"></path></svg> ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 98, "<span class=\"min-w-0 truncate\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 99, "<span class=\"min-w-0 truncate\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var62 string
-		templ_7745c5c3_Var62, templ_7745c5c3_Err = templ.JoinStringErrs(link.URL)
+		var templ_7745c5c3_Var63 string
+		templ_7745c5c3_Var63, templ_7745c5c3_Err = templ.JoinStringErrs(crawler.DisplayURL(link.URL))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 451, Col: 44}
-		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var62))
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 99, "</span> <a href=\"")
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		var templ_7745c5c3_Var63 templ.SafeURL
-		templ_7745c5c3_Var63, templ_7745c5c3_Err = templ.JoinURLErrs(templpkg.SafeURL(link.URL))
-		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 452, Col: 39}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 451, Col: 64}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var63))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 100, "\" target=\"_blank\" rel=\"noreferrer\" aria-label=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 100, "</span> <a href=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var64 string
-		templ_7745c5c3_Var64, templ_7745c5c3_Err = templ.ResolveAttributeValue("Open " + link.URL + " in a new tab")
+		var templ_7745c5c3_Var64 templ.SafeURL
+		templ_7745c5c3_Var64, templ_7745c5c3_Err = templ.JoinURLErrs(templpkg.SafeURL(link.URL))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 452, Col: 124}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 452, Col: 39}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var64)
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var64))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 101, "\" title=\"Open in new tab\" onclick=\"event.stopPropagation()\" class=\"shrink-0 rounded p-1 text-ink/45 hover:bg-white/70 hover:text-action focus-visible:ring-2 focus-visible:ring-ink/25\"><svg class=\"size-4\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M15 3h6v6\"></path><path d=\"M10 14 21 3\"></path><path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\"></path></svg></a> ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 101, "\" target=\"_blank\" rel=\"noreferrer\" aria-label=\"")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var65 string
+		templ_7745c5c3_Var65, templ_7745c5c3_Err = templ.ResolveAttributeValue("Open " + crawler.DisplayURL(link.URL) + " in a new tab")
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 452, Col: 144}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var65)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 102, "\" title=\"Open in new tab\" onclick=\"event.stopPropagation()\" class=\"shrink-0 rounded p-1 text-ink/45 hover:bg-white/70 hover:text-action focus-visible:ring-2 focus-visible:ring-ink/25\"><svg class=\"size-4\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M15 3h6v6\"></path><path d=\"M10 14 21 3\"></path><path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\"></path></svg></a> ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		if expandable {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 102, "<span class=\"shrink-0 type-meta text-action\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 103, "<span class=\"shrink-0 type-meta text-action\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var65 string
-			templ_7745c5c3_Var65, templ_7745c5c3_Err = templ.JoinStringErrs(strconv.Itoa(len(link.Backlinks)))
+			var templ_7745c5c3_Var66 string
+			templ_7745c5c3_Var66, templ_7745c5c3_Err = templ.JoinStringErrs(strconv.Itoa(len(link.Backlinks)))
 			if templ_7745c5c3_Err != nil {
 				return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 456, Col: 84}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var65))
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var66))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 103, " refs</span>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 104, " refs</span>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 104, "</div></td>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 105, "</div></td>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var66 = []any{resultStatusValueClass(link)}
-		templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_Buffer, templ_7745c5c3_Var66...)
+		var templ_7745c5c3_Var67 = []any{resultStatusValueClass(link)}
+		templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_Buffer, templ_7745c5c3_Var67...)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 105, "<td class=\"")
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		var templ_7745c5c3_Var67 string
-		templ_7745c5c3_Var67, templ_7745c5c3_Err = templ.ResolveAttributeValue(templ.CSSClasses(templ_7745c5c3_Var66).String())
-		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 1, Col: 0}
-		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var67)
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 106, "\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 106, "<td class=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var68 string
-		templ_7745c5c3_Var68, templ_7745c5c3_Err = templ.JoinStringErrs(resultStatus(link))
+		templ_7745c5c3_Var68, templ_7745c5c3_Err = templ.ResolveAttributeValue(templ.CSSClasses(templ_7745c5c3_Var67).String())
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 460, Col: 64}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 1, Col: 0}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var68))
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var68)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 107, "</td><td class=\"w-px whitespace-nowrap py-2 pr-4 type-meta text-ink/50\"><span class=\"block w-[90px] truncate\" title=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 107, "\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var69 string
-		templ_7745c5c3_Var69, templ_7745c5c3_Err = templ.ResolveAttributeValue(link.ResponseType)
+		templ_7745c5c3_Var69, templ_7745c5c3_Err = templ.JoinStringErrs(resultStatus(link))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 461, Col: 131}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 460, Col: 64}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var69)
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var69))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 108, "\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 108, "</td><td class=\"w-px whitespace-nowrap py-2 pr-4 type-meta text-ink/50\"><span class=\"block w-[90px] truncate\" title=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var70 string
-		templ_7745c5c3_Var70, templ_7745c5c3_Err = templ.JoinStringErrs(link.ResponseType)
+		templ_7745c5c3_Var70, templ_7745c5c3_Err = templ.ResolveAttributeValue(link.ResponseType)
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 461, Col: 131}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var70)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 109, "\">")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var71 string
+		templ_7745c5c3_Var71, templ_7745c5c3_Err = templ.JoinStringErrs(link.ResponseType)
 		if templ_7745c5c3_Err != nil {
 			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 461, Col: 153}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var70))
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var71))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 109, "</span></td>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 110, "</span></td>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var71 = []any{resultTimeClass(link.Slow)}
-		templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_Buffer, templ_7745c5c3_Var71...)
+		var templ_7745c5c3_Var72 = []any{resultTimeClass(link.Slow)}
+		templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_Buffer, templ_7745c5c3_Var72...)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 110, "<td class=\"")
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		var templ_7745c5c3_Var72 string
-		templ_7745c5c3_Var72, templ_7745c5c3_Err = templ.ResolveAttributeValue(templ.CSSClasses(templ_7745c5c3_Var71).String())
-		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 1, Col: 0}
-		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var72)
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 111, "\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 111, "<td class=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var73 string
-		templ_7745c5c3_Var73, templ_7745c5c3_Err = templ.JoinStringErrs(formatMilliseconds(link.ResponseTime))
-		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 462, Col: 81}
-		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var73))
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 112, "</td>")
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		var templ_7745c5c3_Var74 = []any{resultSizeClass(link.Oversize)}
-		templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_Buffer, templ_7745c5c3_Var74...)
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 113, "<td class=\"")
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		var templ_7745c5c3_Var75 string
-		templ_7745c5c3_Var75, templ_7745c5c3_Err = templ.ResolveAttributeValue(templ.CSSClasses(templ_7745c5c3_Var74).String())
+		templ_7745c5c3_Var73, templ_7745c5c3_Err = templ.ResolveAttributeValue(templ.CSSClasses(templ_7745c5c3_Var72).String())
 		if templ_7745c5c3_Err != nil {
 			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 1, Col: 0}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var75)
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var73)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 114, "\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 112, "\">")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var74 string
+		templ_7745c5c3_Var74, templ_7745c5c3_Err = templ.JoinStringErrs(formatMilliseconds(link.ResponseTime))
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 462, Col: 81}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var74))
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 113, "</td>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var75 = []any{resultSizeClass(link.Oversize)}
+		templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_Buffer, templ_7745c5c3_Var75...)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 114, "<td class=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var76 string
-		templ_7745c5c3_Var76, templ_7745c5c3_Err = templ.JoinStringErrs(formatSize(link.ResponseSize))
+		templ_7745c5c3_Var76, templ_7745c5c3_Err = templ.ResolveAttributeValue(templ.CSSClasses(templ_7745c5c3_Var75).String())
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 463, Col: 77}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 1, Col: 0}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var76))
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var76)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 115, "</td>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 115, "\">")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var77 string
+		templ_7745c5c3_Var77, templ_7745c5c3_Err = templ.JoinStringErrs(formatSize(link.ResponseSize))
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 463, Col: 77}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var77))
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 116, "</td>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1465,74 +1478,74 @@ func BacklinksRow(index int, backlinks []string) templ.Component {
 			}()
 		}
 		ctx = templ.InitializeContext(ctx)
-		templ_7745c5c3_Var77 := templ.GetChildren(ctx)
-		if templ_7745c5c3_Var77 == nil {
-			templ_7745c5c3_Var77 = templ.NopComponent
+		templ_7745c5c3_Var78 := templ.GetChildren(ctx)
+		if templ_7745c5c3_Var78 == nil {
+			templ_7745c5c3_Var78 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 116, "<tr id=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 117, "<tr id=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var78 string
-		templ_7745c5c3_Var78, templ_7745c5c3_Err = templ.ResolveAttributeValue(backlinksRowID(index))
+		var templ_7745c5c3_Var79 string
+		templ_7745c5c3_Var79, templ_7745c5c3_Err = templ.ResolveAttributeValue(backlinksRowID(index))
 		if templ_7745c5c3_Err != nil {
 			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 467, Col: 31}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var78)
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var79)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 117, "\" class=\"bg-action/[0.035]\"><td colspan=\"5\" class=\"pb-4 pl-5 pr-3 pt-1\"><div class=\"pl-2\"><p class=\"mb-2 type-content text-ink/40\">Backlinks</p><ul class=\"space-y-1.5\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 118, "\" class=\"bg-action/[0.035]\"><td colspan=\"5\" class=\"pb-4 pl-5 pr-3 pt-1\"><div class=\"pl-2\"><p class=\"mb-2 type-content text-ink/40\">Backlinks</p><ul class=\"space-y-1.5\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		for _, backlink := range backlinks {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 118, "<li class=\"flex min-w-0 items-center gap-2\"><span class=\"min-w-0 truncate type-content text-ink/65\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 119, "<li class=\"flex min-w-0 items-center gap-2\"><span class=\"min-w-0 truncate type-content text-ink/65\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var79 string
-			templ_7745c5c3_Var79, templ_7745c5c3_Err = templ.JoinStringErrs(backlink)
+			var templ_7745c5c3_Var80 string
+			templ_7745c5c3_Var80, templ_7745c5c3_Err = templ.JoinStringErrs(crawler.DisplayURL(backlink))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 474, Col: 73}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var79))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 119, "</span> <a href=\"")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var80 templ.SafeURL
-			templ_7745c5c3_Var80, templ_7745c5c3_Err = templ.JoinURLErrs(templpkg.SafeURL(backlink))
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 475, Col: 43}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 474, Col: 93}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var80))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 120, "\" target=\"_blank\" rel=\"noreferrer\" aria-label=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 120, "</span> <a href=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var81 string
-			templ_7745c5c3_Var81, templ_7745c5c3_Err = templ.ResolveAttributeValue("Open " + backlink + " in a new tab")
+			var templ_7745c5c3_Var81 templ.SafeURL
+			templ_7745c5c3_Var81, templ_7745c5c3_Err = templ.JoinURLErrs(templpkg.SafeURL(backlink))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 475, Col: 128}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 475, Col: 43}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var81)
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var81))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 121, "\" title=\"Open in new tab\" class=\"shrink-0 rounded p-1 text-ink/40 hover:bg-white/70 hover:text-action focus-visible:ring-2 focus-visible:ring-ink/25\"><svg class=\"size-3.5\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M15 3h6v6\"></path><path d=\"M10 14 21 3\"></path><path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\"></path></svg></a></li>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 121, "\" target=\"_blank\" rel=\"noreferrer\" aria-label=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var82 string
+			templ_7745c5c3_Var82, templ_7745c5c3_Err = templ.ResolveAttributeValue("Open " + crawler.DisplayURL(backlink) + " in a new tab")
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 475, Col: 148}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var82)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 122, "\" title=\"Open in new tab\" class=\"shrink-0 rounded p-1 text-ink/40 hover:bg-white/70 hover:text-action focus-visible:ring-2 focus-visible:ring-ink/25\"><svg class=\"size-3.5\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M15 3h6v6\"></path><path d=\"M10 14 21 3\"></path><path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\"></path></svg></a></li>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 122, "</ul></div></td></tr>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 123, "</ul></div></td></tr>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

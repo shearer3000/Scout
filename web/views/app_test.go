@@ -714,6 +714,42 @@ func TestCrawlResultsLazilyRendersBacklinkDisclosure(t *testing.T) {
 	}
 }
 
+func TestURLPresentationPreservesEncodedTargets(t *testing.T) {
+	rawURL := "https://www.buddlefindlay.com/%E4%B8%AD%E6%96%87/#%E5%B7%A5%E4%BD%9C%E4%BA%AE%E7%82%B9"
+	displayURL := "https://www.buddlefindlay.com/\u4e2d\u6587/#\u5de5\u4f5c\u4eae\u70b9"
+	var output bytes.Buffer
+	if err := ResultTable("crawl", []crawler.LinkResult{{URL: rawURL}}).Render(context.Background(), &output); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		">" + displayURL + "</span>",
+		`href="` + rawURL + `"`,
+		`aria-label="Open ` + displayURL + ` in a new tab"`,
+		`data-address="` + rawURL + `"`,
+		`data-display-address="` + displayURL + `"`,
+	} {
+		if !strings.Contains(output.String(), want) {
+			t.Errorf("result HTML does not contain %q", want)
+		}
+	}
+	output.Reset()
+	if err := BacklinksRow(0, []string{rawURL}).Render(context.Background(), &output); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{">" + displayURL + "</span>", `href="` + rawURL + `"`, `aria-label="Open ` + displayURL + ` in a new tab"`} {
+		if !strings.Contains(output.String(), want) {
+			t.Errorf("backlink HTML does not contain %q", want)
+		}
+	}
+	output.Reset()
+	if err := Page(nil).Render(context.Background(), &output); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output.String(), "!group.dataset.address.toLowerCase().includes(query) && !group.dataset.displayAddress.toLowerCase().includes(query)") {
+		t.Error("address filter does not search both encoded and readable URLs")
+	}
+}
+
 func TestBacklinksRowRendersBacklinkList(t *testing.T) {
 	var output bytes.Buffer
 	if err := BacklinksRow(3, []string{

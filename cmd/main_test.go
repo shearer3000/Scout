@@ -305,6 +305,18 @@ func TestFormatLinkStatus(t *testing.T) {
 	}
 }
 
+func TestFormatLinkStatusDisplaysUnicode(t *testing.T) {
+	rawURL := "https://www.buddlefindlay.com/%E4%B8%AD%E6%96%87/#%E5%B7%A5%E4%BD%9C%E4%BA%AE%E7%82%B9"
+	link := crawler.LinkResult{URL: rawURL, StatusCode: 200}
+	want := "https://www.buddlefindlay.com/\u4e2d\u6587/#\u5de5\u4f5c\u4eae\u70b9\t200\tunknown\t0ms\t0.0\tfalse\tfalse"
+	if got := formatLinkStatus(link); got != want {
+		t.Fatalf("formatLinkStatus() = %q, want %q", got, want)
+	}
+	if link.URL != rawURL {
+		t.Fatal("display formatting changed the original URL")
+	}
+}
+
 func TestFormatLinkStatusUsesUnknownResponseType(t *testing.T) {
 	got := formatLinkStatus(crawler.LinkResult{
 		URL:          "https://example.com/missing",

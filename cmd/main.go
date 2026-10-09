@@ -84,7 +84,7 @@ func main() {
 	fmt.Println(formatLinkStatusHeader())
 	for _, link := range links {
 		if link.Err != nil {
-			fmt.Printf("%s\t%s\n", link.URL, "error")
+			fmt.Printf("%s\t%s\n", crawler.DisplayURL(link.URL), "error")
 			continue
 		}
 
@@ -226,7 +226,7 @@ func formatLinkStatusHeader() string {
 }
 
 func formatLinkStatus(link crawler.LinkResult) string {
-	return link.URL + "\t" +
+	return crawler.DisplayURL(link.URL) + "\t" +
 		strconv.Itoa(link.StatusCode) + "\t" +
 		formatResponseType(link.ResponseType) + "\t" +
 		formatResponseTime(link.ResponseTime) + "\t" +
