@@ -270,6 +270,8 @@ func TestTypographyRolesAcrossViews(t *testing.T) {
 		{"empty", EmptyState(), []string{`type-content text-ink/45">No activity yet.</p>`}},
 		{"history", CrawlRow(crawl), []string{`truncate type-content font-medium">example.com</span>`, `gap-y-1 type-meta text-ink/40`}},
 		{"completed", CrawlResults(crawl), []string{
+			`rounded-lg bg-neutral-200/60`,
+			`text-black bg-success">completed</span>`,
 			`type-meta text-ink/60" title=`,
 			`font-display text-[26px] font-medium leading-[1.2]">Results</h1>`,
 			`break-all type-content font-medium">example.com</span>`,
@@ -326,7 +328,7 @@ func TestCrawlResultsPanelLayout(t *testing.T) {
 	for _, want := range []string{
 		`class="results-filter pt-12`,
 		`<h1 id="results-heading" class="mb-3 font-display text-[26px] font-medium leading-[1.2]">Results</h1>`,
-		`class="w-full min-w-0 rounded-lg bg-lime-900/25 px-5 py-3 sm:px-6 lg:w-3/4"`,
+		`class="w-full min-w-0 rounded-lg bg-neutral-200/60 px-5 py-3 sm:px-6 lg:w-3/4"`,
 		`<p class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">`,
 		`title="` + crawl.ID + `"`,
 		`>completed</span></p>`,
@@ -414,6 +416,26 @@ func TestStatusDotClass(t *testing.T) {
 				t.Fatalf("statusDotClass(%+v) = %q, want a static terminal-state dot", test.crawl, got)
 			}
 		})
+	}
+}
+
+func TestResultStatusMatchesHistoryIndicator(t *testing.T) {
+	for _, crawl := range []job.Crawl{
+		{Status: job.StatusCompleted},
+		{Status: job.StatusCompleted, Result: &crawler.CrawlResult{Links: []crawler.LinkResult{{StatusCode: 200}}}},
+		{Status: job.StatusCompleted, Result: &crawler.CrawlResult{Links: []crawler.LinkResult{{StatusCode: 404}}}},
+		{Status: job.StatusFailed},
+		{Status: job.StatusQueued},
+		{Status: job.StatusRunning},
+	} {
+		got := resultStatusClass(crawl)
+		want := statusBackgroundClass(crawl)
+		if crawl.Status == job.StatusQueued || crawl.Status == job.StatusRunning {
+			want = "bg-running"
+		}
+		if !strings.HasSuffix(got, "text-black "+want) {
+			t.Errorf("resultStatusClass(%+v) = %q, want black text and %q", crawl, got, want)
+		}
 	}
 }
 
@@ -508,7 +530,10 @@ func TestCrawlResultsRendersClientSideWarningFilter(t *testing.T) {
 		`data-warning="false"`,
 		`data-warning="true"`,
 		`[&:has(.filter-warnings:checked)_.result-group:not([data-warning=true])]:hidden`,
-		`peer-checked/warnings:bg-amber-400`,
+		`<fieldset class="flex items-center gap-1" aria-label="Filter results">`,
+		`peer-not-checked/all:hover:bg-[#f0f0f0] peer-checked/all:bg-[#f0f0f0] peer-checked/all:text-ink`,
+		`peer-not-checked/warnings:hover:bg-[#f0f0f0] peer-checked/warnings:bg-amber-400 peer-checked/warnings:text-black`,
+		`peer-focus-visible/all:outline-2`,
 		`peer-focus-visible/warnings:outline-2`,
 	} {
 		if !strings.Contains(html, want) {

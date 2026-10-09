@@ -7,7 +7,7 @@
 - The body defaults to `type-content`. Apply `type-meta` to metadata rather than mixed-content containers.
 - Metric labels and section labels are content; metric values are metadata. Keyboard descriptions are content; the keys are metadata.
 - Exceptions: `scout`, `Let's go!`, `Check your site`, and `Results` use Lora at 26px; `beta` uses DM Mono at 9px.
-- Use spacing, colour, and normal/medium weight for hierarchy, not additional text sizes. Icons have independent dimensions.
+- Use spacing, colour, and normal/medium weight for hierarchy, not additional text sizes. New crawl, Clear history, All, and Warnings only use medium (`font-medium`, 500) to distinguish controls from normal text. Icons have independent dimensions.
 
 ## Theme Tokens
 
@@ -28,6 +28,8 @@ The theme is defined in `web/views/app.templ`.
 | `danger` | `#c5442d` | Errors and destructive actions |
 
 Forms and the dialog use white surfaces. Warning values use Tailwind amber colours. `animate-arrive` controls the quick-crawl entrance animation.
+
+The results filter uses borderless rounded buttons with a 4px gap (`gap-1`) and no enclosing frame. Inactive buttons have no fill and use `#777` text; only inactive buttons gain a `#f0f0f0` fill on hover. Selected All uses the same gray with ink text; selected Warnings only uses Tailwind `amber-500` (nearest to `#F59E0B`) with `#422006` text. Selected buttons do not change on hover. Both retain a separate keyboard focus ring.
 
 The results section uses 40px top padding. Its heading sits above a compact `bg-lime-900/25` rounded panel, 75% wide on desktop and full-width on smaller screens. Inside the panel, crawl ID and status share the first row; URL and domain share a wrapping row beneath it, followed by completed crawl metrics in equal-width grid columns. Filters and the results table remain outside the panel.
 

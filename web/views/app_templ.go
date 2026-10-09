@@ -583,7 +583,7 @@ func CrawlResults(crawl job.Crawl) templ.Component {
 			templ_7745c5c3_Var25 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "<section aria-labelledby=\"results-heading\" class=\"results-filter pt-12 [&:has(.filter-warnings:checked)_.result-group:not([data-warning=true])]:hidden\"><h1 id=\"results-heading\" class=\"mb-3 font-display text-[26px] font-medium leading-[1.2]\">Results</h1><div class=\"w-full min-w-0 rounded-lg bg-lime-900/25 px-5 py-3 sm:px-6 lg:w-3/4\"><p class=\"mb-2 flex flex-wrap items-center gap-x-3 gap-y-1\"><span class=\"type-meta text-ink/60\" title=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "<section aria-labelledby=\"results-heading\" class=\"results-filter pt-12 [&:has(.filter-warnings:checked)_.result-group:not([data-warning=true])]:hidden\"><h1 id=\"results-heading\" class=\"mb-3 font-display text-[26px] font-medium leading-[1.2]\">Results</h1><div class=\"w-full min-w-0 rounded-lg bg-neutral-200/60 px-5 py-3 sm:px-6 lg:w-3/4\"><p class=\"mb-2 flex flex-wrap items-center gap-x-3 gap-y-1\"><span class=\"type-meta text-ink/60\" title=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -613,7 +613,7 @@ func CrawlResults(crawl job.Crawl) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var28 = []any{resultStatusClass(crawl.Status)}
+		var templ_7745c5c3_Var28 = []any{resultStatusClass(crawl)}
 		templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_Buffer, templ_7745c5c3_Var28...)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
@@ -638,7 +638,7 @@ func CrawlResults(crawl job.Crawl) templ.Component {
 		var templ_7745c5c3_Var30 string
 		templ_7745c5c3_Var30, templ_7745c5c3_Err = templ.JoinStringErrs(string(crawl.Status))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 352, Col: 221}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 352, Col: 214}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var30))
 		if templ_7745c5c3_Err != nil {
@@ -824,7 +824,7 @@ func CrawlSummary(crawl job.Crawl) templ.Component {
 			templ_7745c5c3_Var38 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "<div class=\"mt-5\"><div class=\"flex flex-col gap-3 sm:flex-row sm:items-center\"><fieldset class=\"flex items-center gap-0 rounded-md border border-[#e3e3e3] bg-surface p-[3px]\" aria-label=\"Filter results\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "<div class=\"mt-5\"><div class=\"flex flex-col gap-3 sm:flex-row sm:items-center\"><fieldset class=\"flex items-center gap-1\" aria-label=\"Filter results\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -904,7 +904,7 @@ func CrawlSummary(crawl job.Crawl) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "\" class=\"cursor-pointer rounded-[3px] px-3 py-1.5 type-content text-[#777] hover:bg-[#eee] hover:text-ink peer-checked/all:bg-white peer-checked/all:text-ink peer-checked/all:shadow-[0_1px_3px_#00000015] peer-focus-visible/all:outline-2 peer-focus-visible/all:outline-offset-2 peer-focus-visible/all:outline-[#555]\">All</label> ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "\" class=\"cursor-pointer rounded-md px-3 py-1.5 type-content font-medium text-[#777] peer-not-checked/all:hover:bg-[#f0f0f0] peer-checked/all:bg-[#f0f0f0] peer-checked/all:text-ink peer-focus-visible/all:outline-2 peer-focus-visible/all:outline-offset-2 peer-focus-visible/all:outline-[#555]\">All</label> ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -984,7 +984,7 @@ func CrawlSummary(crawl job.Crawl) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 76, "\" class=\"cursor-pointer rounded-md border border-amber-400 px-3 py-1.5 type-content text-amber-700 hover:bg-amber-400 hover:text-stone-900 peer-checked/warnings:bg-amber-400 peer-checked/warnings:text-stone-900 peer-focus-visible/warnings:outline-2 peer-focus-visible/warnings:outline-offset-2 peer-focus-visible/warnings:outline-[#555]\">Warnings only</label></fieldset><div class=\"relative w-full sm:w-64\"><svg class=\"pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink/40\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"></circle><path d=\"m21 21-4.3-4.3\"></path></svg> <input type=\"search\" aria-label=\"Filter addresses\" placeholder=\"filter addresses\" autocomplete=\"off\" oninput=\"filterAddresses(this)\" class=\"min-h-[35px] w-full rounded-md bg-white py-1.5 pl-9 pr-3 type-content text-ink shadow-sm ring-1 ring-inset ring-ink/15 outline-none placeholder:text-ink/40 focus:ring-2 focus:ring-inset focus:ring-action\"></div></div></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 76, "\" class=\"cursor-pointer rounded-md px-3 py-1.5 type-content font-medium text-[#777] peer-not-checked/warnings:hover:bg-[#f0f0f0] peer-checked/warnings:bg-amber-400 peer-checked/warnings:text-black peer-focus-visible/warnings:outline-2 peer-focus-visible/warnings:outline-offset-2 peer-focus-visible/warnings:outline-[#555]\">Warnings only</label></fieldset><div class=\"relative w-full sm:w-64\"><svg class=\"pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink/40\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"></circle><path d=\"m21 21-4.3-4.3\"></path></svg> <input type=\"search\" aria-label=\"Filter addresses\" placeholder=\"filter addresses\" autocomplete=\"off\" oninput=\"filterAddresses(this)\" class=\"min-h-[35px] w-full rounded-md bg-white py-1.5 pl-9 pr-3 type-content text-ink shadow-sm ring-1 ring-inset ring-ink/15 outline-none placeholder:text-ink/40 focus:ring-2 focus:ring-inset focus:ring-action\"></div></div></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1566,25 +1566,28 @@ func pollingAttributes(crawl job.Crawl) templpkg.Attributes {
 }
 
 func statusDotClass(crawl job.Crawl) string {
-	base := "size-2 shrink-0 rounded-full "
-	if crawl.Status == job.StatusFailed {
-		return base + "bg-danger"
-	}
-	if crawl.Status == job.StatusCompleted && crawl.Result != nil && len(crawl.Result.Warnings()) > 0 {
-		return base + "bg-amber-400"
-	}
-	if crawl.Status == job.StatusCompleted {
-		return base + "bg-success"
-	}
-	return base + "bg-ink"
+	return "size-2 shrink-0 rounded-full " + statusBackgroundClass(crawl)
 }
 
-func resultStatusClass(status job.Status) string {
-	base := "w-fit shrink-0 rounded-full px-2.5 py-1 type-meta "
-	if status == job.StatusFailed {
-		return base + "bg-danger/15 text-danger"
+func statusBackgroundClass(crawl job.Crawl) string {
+	if crawl.Status == job.StatusFailed {
+		return "bg-danger"
 	}
-	return base + "bg-white/10 text-ink/55"
+	if crawl.Status == job.StatusCompleted && crawl.Result != nil && len(crawl.Result.Warnings()) > 0 {
+		return "bg-amber-400"
+	}
+	if crawl.Status == job.StatusCompleted {
+		return "bg-success"
+	}
+	return "bg-ink"
+}
+
+func resultStatusClass(crawl job.Crawl) string {
+	base := "w-fit shrink-0 rounded-full px-2.5 py-1 type-meta text-black "
+	if crawl.Status == job.StatusQueued || crawl.Status == job.StatusRunning {
+		return base + "bg-running"
+	}
+	return base + statusBackgroundClass(crawl)
 }
 
 func displayHost(rawURL string) string {
