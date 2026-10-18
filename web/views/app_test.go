@@ -329,13 +329,15 @@ func TestCrawlResultsPanelLayout(t *testing.T) {
 		`class="results-filter pt-12`,
 		`<h1 id="results-heading" class="mb-3 font-display text-[26px] font-medium leading-[1.2]">Results</h1>`,
 		`class="w-full min-w-0 rounded-lg bg-neutral-200/60 px-5 py-3 sm:px-6 lg:w-3/4"`,
-		`<p class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">`,
+		`<p class="flex flex-wrap items-center gap-x-3 gap-y-1">`,
 		`title="` + crawl.ID + `"`,
-		`>completed</span></p>`,
-		`class="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1"`,
+		`class="flex min-w-0 items-center gap-2"`,
+		`>example.com</span>`,
 		`href="https://example.com/docs/"`,
-		`>example.com</span></div>`,
-		`<dl class="mt-4 grid grid-cols-2 gap-y-3 sm:grid-cols-4">`,
+		`target="_blank" rel="noreferrer" aria-label="Open https://example.com/docs/ in a new tab" title="Open in new tab"`,
+		`<svg class="size-4"`,
+		`<path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>`,
+		`>completed</span></p><dl class="mt-4 grid grid-cols-2 gap-y-3 sm:grid-cols-4">`,
 		`>Checked</dt>`,
 		`>Warnings</dt>`,
 		`>Duration</dt>`,
@@ -343,11 +345,18 @@ func TestCrawlResultsPanelLayout(t *testing.T) {
 		`</dl></div><div class="mt-5">`,
 		`aria-label="Filter results"`,
 	} {
-		index := strings.Index(body, want)
-		if index < 0 || index <= previous {
+		offset := previous + 1
+		index := strings.Index(body[offset:], want)
+		if index < 0 {
 			t.Fatalf("results panel missing or misordered %q: %s", want, body)
 		}
-		previous = index
+		previous = offset + index
+	}
+	if got := strings.Count(body, "<a "); got != 1 {
+		t.Errorf("results panel should only link the external-link icon, got %d links", got)
+	}
+	if strings.Contains(body, ">https://example.com/docs/<") {
+		t.Error("results panel should not display the full URL as a second row")
 	}
 }
 
