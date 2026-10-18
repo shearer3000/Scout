@@ -8,6 +8,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -214,9 +216,10 @@ func TestCrawlLifecycleDoesNotReportPanicsAsCompleted(t *testing.T) {
 }
 
 func TestCrawlLifecycleDefaultsAndInvalidURL(t *testing.T) {
-	var output bytes.Buffer
+	t.Chdir(t.TempDir())
+	var terminal bytes.Buffer
 	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&output, nil)))
+	slog.SetDefault(slog.New(slog.NewTextHandler(&terminal, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -224,13 +227,33 @@ func TestCrawlLifecycleDefaultsAndInvalidURL(t *testing.T) {
 	if !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	records := lifecycleRecords(t, output.String())
-	if len(records) != 2 || uuid.Validate(records[0].CrawlID) != nil || records[0].CrawlID != records[1].CrawlID {
-		t.Fatalf("records = %+v, want matching generated UUIDs", records)
+	files, err := filepath.Glob(filepath.Join("logs", "scout-*.log"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("log files = %v, error = %v", files, err)
 	}
-	output.Reset()
+	output, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(output)), "\n")
+	if len(lines) != 2 || !strings.Contains(lines[0], "msg=crawl_started") || !strings.Contains(lines[1], "outcome=cancelled") {
+		t.Fatalf("log output = %s", output)
+	}
+	var crawlID string
+	for _, field := range strings.Fields(lines[0]) {
+		if value, ok := strings.CutPrefix(field, "crawl_id="); ok {
+			crawlID = value
+		}
+	}
+	if uuid.Validate(crawlID) != nil || !strings.Contains(lines[1], "crawl_id="+crawlID) || terminal.Len() != 0 {
+		t.Fatalf("log output = %s, terminal output = %s", output, terminal.String())
+	}
 	_, err = Crawl(context.Background(), "not a URL")
-	if !errors.Is(err, errInvalidURL) || output.Len() != 0 {
-		t.Fatalf("invalid URL error = %v, logs = %s", err, output.String())
+	if !errors.Is(err, errInvalidURL) {
+		t.Fatalf("invalid URL error = %v", err)
+	}
+	after, err := os.ReadFile(files[0])
+	if err != nil || !bytes.Equal(output, after) {
+		t.Fatalf("invalid URL changed log output: error = %v, logs = %s", err, after)
 	}
 }

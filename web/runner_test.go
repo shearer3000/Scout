@@ -1,18 +1,34 @@
 package web
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"scout/crawler"
 	"scout/web/job"
 )
+
+func TestRunnerFailsWhenCrawlLogCannotBeOpened(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("logs", []byte("not a directory"), 0640); err != nil {
+		t.Fatal(err)
+	}
+	jobs := job.NewStore()
+	jobs.Create(job.Crawl{ID: "blocked-log", Status: job.StatusQueued})
+	runner := &Runner{jobs: jobs, timeout: time.Second, crawl: runCrawler}
+	runner.run(context.Background(), crawlRequest{id: "blocked-log", url: "http://127.0.0.1:1/"})
+	crawl, exists := jobs.Get("blocked-log")
+	if !exists || crawl.Status != job.StatusFailed || crawl.Result != nil ||
+		!strings.Contains(crawl.Error, "create crawl log directory") {
+		t.Fatalf("crawl = %+v, want explicit logging failure", crawl)
+	}
+}
 
 func TestRunnerCompletesCrawlWithSettingsAndProgress(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -91,6 +107,7 @@ func TestRunnerLifecycleLogsUseJobID(t *testing.T) {
 			name = "timed_out"
 		}
 		t.Run(name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
 			server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 				if request.URL.Path == "/child/" && timeout {
 					<-request.Context().Done()
@@ -102,10 +119,6 @@ func TestRunnerLifecycleLogsUseJobID(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			var output bytes.Buffer
-			previous := slog.Default()
-			slog.SetDefault(slog.New(slog.NewJSONHandler(&output, nil)))
-			defer slog.SetDefault(previous)
 			jobs := job.NewStore()
 			jobs.Create(job.Crawl{ID: "web-job-id", URL: server.URL, Status: job.StatusQueued})
 			duration := time.Minute
@@ -122,25 +135,26 @@ func TestRunnerLifecycleLogsUseJobID(t *testing.T) {
 			if !exists || crawl.Status != wantStatus {
 				t.Fatalf("crawl = %+v, want status %s", crawl, wantStatus)
 			}
-			decoder := json.NewDecoder(&output)
-			for _, event := range []string{"crawl_started", "crawl_finished"} {
-				var record struct {
-					ID      string `json:"crawl_id"`
-					Message string `json:"msg"`
-					Outcome string `json:"outcome"`
-				}
-				if err := decoder.Decode(&record); err != nil {
-					t.Fatal(err)
-				}
-				if record.ID != "web-job-id" || record.Message != event {
-					t.Fatalf("log record = %+v", record)
-				}
-				if event == "crawl_finished" && record.Outcome != name {
-					t.Fatalf("outcome = %q, want %q", record.Outcome, name)
+			files, err := filepath.Glob(filepath.Join("logs", "scout-*.log"))
+			if err != nil || len(files) != 1 {
+				t.Fatalf("log files = %v, error = %v", files, err)
+			}
+			data, err := os.ReadFile(files[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+			if len(lines) != 2 {
+				t.Fatalf("logs = %s, want two events", data)
+			}
+			for index, event := range []string{"crawl_started", "crawl_finished"} {
+				if !strings.Contains(lines[index], "crawl_id=web-job-id") ||
+					!strings.Contains(lines[index], "msg="+event) {
+					t.Fatalf("log record = %q", lines[index])
 				}
 			}
-			if decoder.More() {
-				t.Fatal("unexpected additional lifecycle events")
+			if !strings.Contains(lines[1], "outcome="+name) {
+				t.Fatalf("finish record = %q, want outcome=%s", lines[1], name)
 			}
 		})
 	}

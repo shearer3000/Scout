@@ -92,7 +92,10 @@ func TestScrapeCLI(t *testing.T) {
 			if filename != before && filename != after {
 				t.Fatalf("filename = %q, want %q or %q", filename, before, after)
 			}
-			assertLifecycleLogs(t, stderr.String())
+			if stderr.Len() != 0 {
+				t.Fatalf("stderr = %q, want no crawl logs", stderr.String())
+			}
+			assertLifecycleLogs(t, command.Dir)
 			data, err := os.ReadFile(filepath.Join(command.Dir, filename))
 			if err != nil {
 				t.Fatal(err)
@@ -274,34 +277,66 @@ func TestSitemapCLI(t *testing.T) {
 	if string(data) != want {
 		t.Fatalf("sitemap file = %q, want %q", data, want)
 	}
-	assertLifecycleLogs(t, stderr.String())
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want no crawl logs", stderr.String())
+	}
+	assertLifecycleLogs(t, command.Dir)
 
 	t.Run("logs coexist with default progress", func(t *testing.T) {
 		command := exec.Command(binary, "--single", server.URL+"/scope/")
+		command.Dir = t.TempDir()
 		var stdout, stderr strings.Builder
 		command.Stdout = &stdout
 		command.Stderr = &stderr
 		if err := command.Run(); err != nil {
 			t.Fatalf("CLI failed: %v\n%s", err, stderr.String())
 		}
-		logs := stderr.String()
-		if strings.Count(logs, "msg=crawl_started") != 1 || strings.Count(logs, "msg=crawl_finished") != 1 ||
-			!strings.Contains(logs, "\r\033[Ktime=") || !strings.Contains(logs, "outcome=completed") {
-			t.Fatalf("stderr = %q, want two events separated from progress", logs)
+		if strings.Contains(stderr.String(), "crawl_started") || strings.Contains(stderr.String(), "crawl_finished") ||
+			!strings.Contains(stderr.String(), "checked") {
+			t.Fatalf("stderr = %q, want progress without crawl logs", stderr.String())
 		}
+		assertLifecycleLogs(t, command.Dir)
 		if !strings.Contains(stdout.String(), "====[ link status ]====") || strings.Contains(stdout.String(), "crawl_started") {
 			t.Fatalf("stdout = %q, want report without logs", stdout.String())
 		}
 	})
+	t.Run("log file errors are reported", func(t *testing.T) {
+		command := exec.Command(binary, "--progress=false", server.URL+"/scope/")
+		command.Dir = t.TempDir()
+		if err := os.WriteFile(filepath.Join(command.Dir, "logs"), []byte("not a directory"), 0640); err != nil {
+			t.Fatal(err)
+		}
+		var stdout, stderr strings.Builder
+		command.Stdout = &stdout
+		command.Stderr = &stderr
+		if err := command.Run(); err == nil {
+			t.Fatal("CLI succeeded despite an unusable log directory")
+		}
+		if stdout.Len() != 0 || !strings.Contains(stderr.String(), "create crawl log directory") {
+			t.Fatalf("stdout = %q, stderr = %q; want explicit logging error", stdout.String(), stderr.String())
+		}
+	})
 }
 
-func assertLifecycleLogs(t *testing.T, output string) {
+func assertLifecycleLogs(t *testing.T, directory string) {
 	t.Helper()
+	files, err := filepath.Glob(filepath.Join(directory, "logs", "scout-*.log"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("log files = %v, error = %v; want one daily file", files, err)
+	}
+	if _, err := time.Parse("scout-2006-01-02.log", filepath.Base(files[0])); err != nil {
+		t.Fatalf("invalid log filename: %v", err)
+	}
+	data, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := string(data)
 	lines := strings.Split(strings.TrimSpace(output), "\n")
 	if len(lines) != 2 || !strings.Contains(lines[0], "msg=crawl_started") ||
 		!strings.Contains(lines[1], "msg=crawl_finished") ||
 		!strings.Contains(lines[1], "outcome=completed") || strings.Contains(output, "\033") {
-		t.Fatalf("stderr = %q, want exactly two lifecycle events without progress escapes", output)
+		t.Fatalf("log file = %q, want exactly two lifecycle events without progress escapes", output)
 	}
 }
 
@@ -550,25 +585,4 @@ func TestProgressLineDoesNotWriteWhenDisabled(t *testing.T) {
 		t.Fatalf("progress output = %q, want empty", output.String())
 	}
 
-}
-
-func TestProgressLinePreservesLogs(t *testing.T) {
-	for _, enabled := range []bool{false, true} {
-		var output strings.Builder
-		progress := newProgressLine(&output, enabled)
-		progress.Update(crawler.Progress{Checked: 1, Queued: 1})
-		log := "msg=crawl_finished\n"
-		n, err := progress.Write([]byte(log))
-		if err != nil || n != len(log) {
-			t.Fatalf("Write() = (%d, %v)", n, err)
-		}
-		progress.Done()
-		want := log
-		if enabled {
-			want = "\r[50%] checked 1/2\033[K\r\033[K" + log + "\r\033[K"
-		}
-		if output.String() != want {
-			t.Fatalf("progress enabled=%t: output = %q, want %q", enabled, output.String(), want)
-		}
-	}
 }

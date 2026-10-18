@@ -156,7 +156,14 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (result CrawlRe
 	start := time.Now()
 	logger := crawler.Logger
 	if logger == nil {
-		logger = slog.Default()
+		file, err := openCrawlLog(start)
+		if err != nil {
+			return CrawlResult{}, err
+		}
+		defer func() {
+			crawlErr = errors.Join(crawlErr, file.Close())
+		}()
+		logger = slog.New(slog.NewTextHandler(file, nil))
 	}
 	crawlID := crawler.CrawlID
 	if crawlID == "" {
