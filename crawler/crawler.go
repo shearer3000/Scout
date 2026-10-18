@@ -3,7 +3,9 @@ package crawler
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
@@ -13,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"golang.org/x/net/html"
 )
 
@@ -89,6 +92,8 @@ var imageBreakpointSizeThresholdKB = map[int]int64{
 
 type Crawler struct {
 	Client      *http.Client
+	Logger      *slog.Logger
+	CrawlID     string
 	UserAgent   string
 	Media       bool
 	Single      bool
@@ -143,12 +148,40 @@ func Crawl(ctx context.Context, rawURL string) (CrawlResult, error) {
 	return Crawler{}.Crawl(ctx, rawURL)
 }
 
-func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, error) {
+func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (result CrawlResult, crawlErr error) {
 	pageURL, err := url.Parse(rawURL)
 	if err != nil || pageURL.Scheme == "" || pageURL.Host == "" {
 		return CrawlResult{}, errInvalidURL
 	}
 	start := time.Now()
+	logger := crawler.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	crawlID := crawler.CrawlID
+	if crawlID == "" {
+		crawlID = uuid.NewString()
+	}
+	logger = logger.With("crawl_id", crawlID, "domain", strings.ToLower(pageURL.Hostname()))
+	checked, warnings := 0, 0
+	completed := false
+	logger.InfoContext(ctx, "crawl_started")
+	defer func() {
+		duration := time.Since(start)
+		level, outcome := slog.LevelError, "failed"
+		switch {
+		case errors.Is(crawlErr, context.DeadlineExceeded):
+			level, outcome = slog.LevelWarn, "timed_out"
+		case errors.Is(crawlErr, context.Canceled):
+			level, outcome = slog.LevelWarn, "cancelled"
+		case crawlErr == nil && completed:
+			level, outcome = slog.LevelInfo, "completed"
+			result.Duration = duration
+		}
+		logger.Log(ctx, level, "crawl_finished",
+			"duration_ms", duration.Milliseconds(), "outcome", outcome,
+			"checked", checked, "warnings", warnings)
+	}()
 
 	normalizeURLPathTrailingSlash(pageURL)
 	normalizeCrawlURL(pageURL, crawler.IgnoreQuery)
@@ -164,6 +197,9 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 	scopeURL := pageURL
 
 	for len(queue) > 0 {
+		if err := ctx.Err(); err != nil {
+			return CrawlResult{}, err
+		}
 		currentURL := queue[0]
 		queue = queue[1:]
 		delete(queued, currentURL)
@@ -175,6 +211,13 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 		crawler.reportProgress(len(fetched), len(queue)+1, len(linksByURL))
 
 		pageResult, links, finalURL := crawler.getPageResult(ctx, currentURL, scopeURL, currentURL == seedURL)
+		checked++
+		if pageResult.HasWarning() {
+			warnings++
+		}
+		if err := ctx.Err(); err != nil {
+			return CrawlResult{}, err
+		}
 		if currentURL == seedURL && finalURL != nil {
 			scopeURL = finalURL
 		}
@@ -224,7 +267,10 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 		crawler.reportProgress(len(fetched), len(queue), len(linksByURL))
 	}
 
-	result := CrawlResult{
+	if err := ctx.Err(); err != nil {
+		return CrawlResult{}, err
+	}
+	result = CrawlResult{
 		PageURL: seedURL,
 		Links:   make([]LinkResult, 0, len(linkOrder)),
 	}
@@ -238,8 +284,7 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 
 			result.Links = append(result.Links, *linksByURL[link])
 		}
-		result.Duration = time.Since(start)
-
+		completed = true
 		return result, nil
 	}
 
@@ -250,8 +295,7 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (CrawlResult, e
 	for _, link := range linkOrder {
 		result.Links = append(result.Links, *linksByURL[link])
 	}
-	result.Duration = time.Since(start)
-
+	completed = true
 	return result, nil
 }
 

@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/url"
 	"os"
 	"sort"
@@ -47,6 +48,7 @@ func main() {
 
 	progress := newProgressLine(os.Stderr, *showProgress)
 	result, err := crawler.Crawler{
+		Logger:      slog.New(slog.NewTextHandler(progress, nil)),
 		Media:       *media && !*sitemap && !*scrape,
 		Single:      *single,
 		IgnoreQuery: *scrape,
@@ -205,6 +207,15 @@ func (line *progressLine) Done() {
 	}
 
 	fmt.Fprint(line.writer, "\r\033[K")
+}
+
+func (line *progressLine) Write(data []byte) (int, error) {
+	if line.enabled {
+		if _, err := fmt.Fprint(line.writer, "\r\033[K"); err != nil {
+			return 0, err
+		}
+	}
+	return line.writer.Write(data)
 }
 
 func formatProgressLine(progress crawler.Progress) string {

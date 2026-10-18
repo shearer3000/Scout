@@ -8,7 +8,7 @@ import (
 	"scout/web/job"
 )
 
-type crawlFunc func(context.Context, string, bool, bool, func(crawler.Progress)) (crawler.CrawlResult, error)
+type crawlFunc func(context.Context, string, string, bool, bool, func(crawler.Progress)) (crawler.CrawlResult, error)
 
 type crawlRequest struct {
 	id     string
@@ -77,7 +77,7 @@ func (runner *Runner) run(parent context.Context, request crawlRequest) {
 	ctx, cancel := context.WithTimeout(parent, runner.timeout)
 	defer cancel()
 
-	result, err := runner.crawl(ctx, request.url, request.media, request.single, func(progress crawler.Progress) {
+	result, err := runner.crawl(ctx, request.id, request.url, request.media, request.single, func(progress crawler.Progress) {
 		runner.jobs.Update(request.id, func(crawl *job.Crawl) {
 			crawl.Progress = progress
 			crawl.UpdatedAt = time.Now().UTC()
@@ -97,8 +97,9 @@ func (runner *Runner) run(parent context.Context, request crawlRequest) {
 	})
 }
 
-func runCrawler(ctx context.Context, rawURL string, media bool, single bool, onProgress func(crawler.Progress)) (crawler.CrawlResult, error) {
+func runCrawler(ctx context.Context, crawlID string, rawURL string, media bool, single bool, onProgress func(crawler.Progress)) (crawler.CrawlResult, error) {
 	return crawler.Crawler{
+		CrawlID:    crawlID,
 		Media:      media,
 		Single:     single,
 		OnProgress: onProgress,

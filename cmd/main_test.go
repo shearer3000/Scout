@@ -92,9 +92,7 @@ func TestScrapeCLI(t *testing.T) {
 			if filename != before && filename != after {
 				t.Fatalf("filename = %q, want %q or %q", filename, before, after)
 			}
-			if stderr.String() != "" {
-				t.Fatalf("stderr = %q, want empty", stderr.String())
-			}
+			assertLifecycleLogs(t, stderr.String())
 			data, err := os.ReadFile(filepath.Join(command.Dir, filename))
 			if err != nil {
 				t.Fatal(err)
@@ -276,8 +274,34 @@ func TestSitemapCLI(t *testing.T) {
 	if string(data) != want {
 		t.Fatalf("sitemap file = %q, want %q", data, want)
 	}
-	if stderr.String() != "" {
-		t.Fatalf("sitemap stderr = %q, want empty", stderr.String())
+	assertLifecycleLogs(t, stderr.String())
+
+	t.Run("logs coexist with default progress", func(t *testing.T) {
+		command := exec.Command(binary, "--single", server.URL+"/scope/")
+		var stdout, stderr strings.Builder
+		command.Stdout = &stdout
+		command.Stderr = &stderr
+		if err := command.Run(); err != nil {
+			t.Fatalf("CLI failed: %v\n%s", err, stderr.String())
+		}
+		logs := stderr.String()
+		if strings.Count(logs, "msg=crawl_started") != 1 || strings.Count(logs, "msg=crawl_finished") != 1 ||
+			!strings.Contains(logs, "\r\033[Ktime=") || !strings.Contains(logs, "outcome=completed") {
+			t.Fatalf("stderr = %q, want two events separated from progress", logs)
+		}
+		if !strings.Contains(stdout.String(), "====[ link status ]====") || strings.Contains(stdout.String(), "crawl_started") {
+			t.Fatalf("stdout = %q, want report without logs", stdout.String())
+		}
+	})
+}
+
+func assertLifecycleLogs(t *testing.T, output string) {
+	t.Helper()
+	lines := strings.Split(strings.TrimSpace(output), "\n")
+	if len(lines) != 2 || !strings.Contains(lines[0], "msg=crawl_started") ||
+		!strings.Contains(lines[1], "msg=crawl_finished") ||
+		!strings.Contains(lines[1], "outcome=completed") || strings.Contains(output, "\033") {
+		t.Fatalf("stderr = %q, want exactly two lifecycle events without progress escapes", output)
 	}
 }
 
@@ -524,5 +548,27 @@ func TestProgressLineDoesNotWriteWhenDisabled(t *testing.T) {
 
 	if output.String() != "" {
 		t.Fatalf("progress output = %q, want empty", output.String())
+	}
+
+}
+
+func TestProgressLinePreservesLogs(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		var output strings.Builder
+		progress := newProgressLine(&output, enabled)
+		progress.Update(crawler.Progress{Checked: 1, Queued: 1})
+		log := "msg=crawl_finished\n"
+		n, err := progress.Write([]byte(log))
+		if err != nil || n != len(log) {
+			t.Fatalf("Write() = (%d, %v)", n, err)
+		}
+		progress.Done()
+		want := log
+		if enabled {
+			want = "\r[50%] checked 1/2\033[K\r\033[K" + log + "\r\033[K"
+		}
+		if output.String() != want {
+			t.Fatalf("progress enabled=%t: output = %q, want %q", enabled, output.String(), want)
+		}
 	}
 }
