@@ -23,7 +23,7 @@ func main() {
 	go jobs.RunCleanup(ctx)
 	runner := web.NewRunner(ctx, jobs, 2, 30*time.Minute)
 	server := &http.Server{
-		Addr:              ":8080",
+		Addr:              listenAddress(),
 		Handler:           web.NewServer(jobs, runner, logger, web.ServerOptions{SecureCookies: os.Getenv("SCOUT_SECURE_COOKIES") == "true"}),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
@@ -38,9 +38,16 @@ func main() {
 		}
 	}()
 
-	logger.Info("Scout web server listening", "address", "http://localhost:8080")
+	logger.Info("Scout web server listening", "address", server.Addr)
 	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		logger.Error("serve Scout", "error", err)
 		os.Exit(1)
 	}
+}
+
+func listenAddress() string {
+	if address := os.Getenv("SCOUT_ADDR"); address != "" {
+		return address
+	}
+	return ":8080"
 }

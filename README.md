@@ -49,20 +49,13 @@ Scout includes a server-rendered web interface built with `net/http`, htmx, Tail
 go run ./cmd/web
 ```
 
-Then open [http://localhost:8080](http://localhost:8080). Submitted crawls run in the background with two concurrent workers and a 30-minute timeout. Job state is held in memory and resets when the process stops.
+Then open [http://localhost:8080](http://localhost:8080).
 
-Crawls belong to an anonymous browser session, identified by an HttpOnly, SameSite=Lax cookie. Other sessions cannot list, view, replay, or clear your crawls. Tabs in the same browser share a session; another browser or private window starts a separate session. This is browser isolation, not authenticated user accounts: possession of the session cookie grants access.
+Set `SCOUT_ADDR` to override the default listen address (`:8080`). For example, to run a demo on port 18080 that only IIS on the same machine can reach, use PowerShell:
 
-Idle sessions expire after four hours, and completed or failed crawls expire one hour after their last update. Cleanup runs every minute and when a request resolves its session. Limits are 20 stored crawls per session, 200 globally, and 1,000 sessions; job limits return HTTP 429 and session capacity returns HTTP 503. These are job-count limits, not a hard byte-level memory cap. Defaults are defined in `web/job/store.go`.
-
-Clearing or expiring a session removes its jobs. Workers skip removed queued jobs; already-running crawls finish within their timeout, but their results are discarded. Expired cookies are replaced with a fresh, empty session. Restarting loses all sessions and results; multiple server instances need sticky routing to keep a session on the same instance.
-
-Direct HTTPS enables Secure cookies automatically. When deploying behind an HTTPS-terminating reverse proxy, set `SCOUT_SECURE_COOKIES=true` and serve the public app only over HTTPS. Leave it unset for local HTTP development. Responses disable caching, and cross-site writes are rejected.
-
-The initial page loads htmx, Tailwind's browser build, and web fonts from CDNs. Regenerate the checked-in Templ Go source after editing `.templ` files:
-
-```sh
-go generate ./...
+```powershell
+$env:SCOUT_ADDR = "127.0.0.1:18080"
+go run .\cmd\web
 ```
 
 
@@ -75,5 +68,4 @@ go generate ./...
 * checking for excessive video sizes (any asset really) ✅
 * run on demand (after deployments)
 * check for any unexpected tags (like an RTE macro that hasn't rendered correctly), fringe case tho
-
 
