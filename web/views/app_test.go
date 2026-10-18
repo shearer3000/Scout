@@ -701,6 +701,28 @@ func TestCrawlResultsHighlightsNonSuccessStatuses(t *testing.T) {
 	}
 }
 
+func TestResultCellsReservesDisclosureSpace(t *testing.T) {
+	for _, expandable := range []bool{false, true} {
+		name := "without-backlinks"
+		slot := `<span class="size-3 shrink-0" aria-hidden="true"></span>`
+		if expandable {
+			name = "with-backlinks"
+			slot = `<svg class="size-3 shrink-0 transition-transform group-aria-expanded:rotate-90"`
+		}
+		t.Run(name, func(t *testing.T) {
+			var output bytes.Buffer
+			link := crawler.LinkResult{URL: "https://example.com/"}
+			if err := ResultCells(link, expandable).Render(context.Background(), &output); err != nil {
+				t.Fatalf("Render() error = %v", err)
+			}
+			want := `<div class="flex min-w-0 items-center gap-2">` + slot
+			if !strings.Contains(output.String(), want) {
+				t.Errorf("result does not reserve a fixed-size disclosure slot before the URL: want %q", want)
+			}
+		})
+	}
+}
+
 func TestCrawlResultsLazilyRendersBacklinkDisclosure(t *testing.T) {
 	result := crawler.CrawlResult{Links: []crawler.LinkResult{
 		{
