@@ -64,6 +64,11 @@ templ Page(crawls []job.Crawl) {
 				}
 			</style>
 			<script>
+				let selectedCrawl = null;
+				let selectionVersion = 0;
+				let historyVersion = 0;
+				let clearingHistory = false;
+				const filterRequests = new WeakMap();
 				function openCrawlModal() {
 					const modal = document.getElementById("crawl-modal");
 					modal.showModal();
@@ -75,88 +80,31 @@ templ Page(crawls []job.Crawl) {
 				function submitCrawlFormWithKeyboard(event, form) {
 					if (event.key !== "Enter" || (!event.ctrlKey && !event.metaKey) || event.isComposing) return;
 					event.preventDefault();
-					form.requestSubmit();
+					if (form.getAttribute("aria-busy") !== "true") form.requestSubmit();
 				}
-				function parseCrawlAddresses(input) {
-					return input.split(/[\s,]+/).map((address) => address.trim()).filter((address) => {
-						if (!address) return false;
-						const candidate = address.includes("://") ? address : `https://${address.replace(/^\/\//, "")}`;
-						try {
-							const parsed = new URL(candidate);
-							return (parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.hostname;
-						} catch {
-							return false;
-						}
+				function syncBacklinks(button) {
+					document.getElementById(button.getAttribute("aria-controls"))?.classList.toggle("hidden", button.getAttribute("aria-expanded") !== "true");
+				}
+				function loadBacklinks(button) {
+					if (!button.dataset.loaded && button.getAttribute("aria-busy") !== "true") {
+						htmx.trigger(button, "load-backlinks");
+					}
+				}
+				function toggleBacklinks(button) {
+					const expanded = button.getAttribute("aria-expanded") !== "true";
+					button.setAttribute("aria-expanded", String(expanded));
+					syncBacklinks(button);
+					if (expanded) loadBacklinks(button);
+				}
+				function updateActiveCrawl() {
+					document.querySelectorAll(".activity-item").forEach((item) => {
+						if (item.dataset.crawlId === selectedCrawl) item.setAttribute("aria-current", "true");
+						else item.removeAttribute("aria-current");
 					});
 				}
-				async function submitCrawls(event, form) {
-					event.preventDefault();
-					const addresses = parseCrawlAddresses(form.elements.url.value);
-					const error = form.querySelector("#form-error");
-					const submitButton = form.querySelector("button[type=submit]");
-					if (addresses.length === 0) {
-						error.innerHTML = '<p class="rounded-md bg-danger/20 px-3 py-2 type-content text-ink">Enter at least one HTTP or HTTPS address.</p>';
-						return;
-					}
-
-					error.replaceChildren();
-					form.classList.add("htmx-request");
-					if (submitButton) submitButton.disabled = true;
-					const media = form.elements.media.checked;
-					const single = form.elements.single?.checked ?? false;
-					const outcomes = await Promise.all(addresses.map(async (address) => {
-						const body = new URLSearchParams({ url: address });
-						if (media) body.set("media", "on");
-						if (single) body.set("single", "on");
-						try {
-							const response = await fetch("/crawls", {
-								method: "POST",
-								headers: { "Content-Type": "application/x-www-form-urlencoded" },
-								body,
-							});
-							const template = document.createElement("template");
-							template.innerHTML = await response.text();
-							const row = template.content.querySelector('[id^="crawl-"]');
-							if (!response.ok || !row) throw new Error();
-							return { address, row };
-						} catch {
-							return { address };
-						}
-					}));
-
-					const successful = outcomes.filter((outcome) => outcome.row);
-					const failed = outcomes.filter((outcome) => !outcome.row);
-					if (successful.length > 0) {
-						document.getElementById("empty-state")?.remove();
-						const crawlList = document.getElementById("crawl-list");
-						crawlList.prepend(...successful.map((outcome) => outcome.row));
-						successful.forEach((outcome) => htmx.process(outcome.row));
-					}
-					form.classList.remove("htmx-request");
-					if (submitButton) submitButton.disabled = false;
-					if (failed.length === 0) {
-						if (form.id === "crawl-form") closeCrawlModal();
-						form.reset();
-						if (form.id === "quick-crawl-form") form.elements.url.focus();
-					} else {
-						form.elements.url.value = failed.map((outcome) => outcome.address).join("\n");
-						error.innerHTML = `<p class="rounded-md bg-danger/20 px-3 py-2 type-content text-ink">Unable to queue ${failed.length} ${failed.length === 1 ? "address" : "addresses"}.</p>`;
-					}
-				}
-				function toggleBacklinks(event, row) {
-					if (event.target.closest("a")) return;
-					const backlinks = document.getElementById(row.getAttribute("aria-controls"));
-					const expanded = row.getAttribute("aria-expanded") === "true";
-					row.setAttribute("aria-expanded", String(!expanded));
-					backlinks.classList.toggle("hidden", expanded);
-				}
-				function toggleBacklinksWithKeyboard(event, row) {
-					if (event.key !== "Enter" && event.key !== " ") return;
-					event.preventDefault();
-					row.click();
-				}
 				function resetActiveCrawl() {
-					document.querySelectorAll('.activity-item[aria-current]').forEach((item) => item.removeAttribute("aria-current"));
+					selectedCrawl = null;
+					updateActiveCrawl();
 				}
 				function resetFromActivityPanel(event) {
 					if (event.target.closest("button, a")) return;
@@ -167,8 +115,58 @@ templ Page(crawls []job.Crawl) {
 					source.querySelector(".results-loading").hidden = true;
 					source.querySelector(".results-load-error").hidden = false;
 				}
+				function obsoleteRequest(context) {
+					return context.superseded || context.historyVersion !== historyVersion ||
+						(context.target?.id === "results" && context.selectionVersion !== selectionVersion);
+				}
+				function showRequestError(context, message) {
+					if (!context || obsoleteRequest(context)) return;
+					const source = context.sourceElement;
+					if (!source.isConnected) return;
+					if (source.matches(".results-next-page")) {
+						showResultPageError(source);
+					} else if (source.matches(".backlink-toggle")) {
+						const row = document.getElementById(source.getAttribute("aria-controls"));
+						row.querySelector(".backlinks-loading").hidden = true;
+						row.querySelector(".backlinks-error").hidden = false;
+						syncBacklinks(source);
+					} else {
+						const error = source.matches("form") ? source.querySelector(".form-errors") : document.getElementById("request-error");
+						error.textContent = message;
+						error.hidden = false;
+					}
+				}
 				document.addEventListener("htmx:before:request", function (event) {
-					const source = event.detail.ctx.sourceElement;
+					const context = event.detail.ctx;
+					const source = context.sourceElement;
+					if (clearingHistory && context.request.method === "GET") {
+						event.preventDefault();
+						return;
+					}
+					if (source.matches(".activity-item, [hx-delete]")) selectionVersion++;
+					if (source.matches("[hx-delete]")) {
+						historyVersion++;
+						clearingHistory = true;
+					}
+					context.historyVersion = historyVersion;
+					context.selectionVersion = selectionVersion;
+					if (source.matches('input[name="q"], input[name="view"], #result-list, .results-next-page')) {
+						const group = source.closest(".results-filter");
+						const pending = filterRequests.get(group);
+						if (pending) pending.superseded = true;
+						filterRequests.set(group, context);
+					}
+					if (source.matches("form")) {
+						source.setAttribute("aria-busy", "true");
+						source.querySelector(".form-errors").replaceChildren();
+					}
+					if (source.matches("form, .activity-item, input, [hx-delete], [hx-post]")) document.getElementById("request-error").hidden = true;
+					if (source.matches(".backlink-toggle")) {
+						source.setAttribute("aria-busy", "true");
+						const row = document.getElementById(source.getAttribute("aria-controls"));
+						row.querySelector(".backlinks-loading").hidden = false;
+						row.querySelector(".backlinks-error").hidden = true;
+					}
 					if (source.matches('input[name="q"], input[name="view"]')) {
 						const pending = source.closest(".results-filter")?.querySelector(".results-next-page.htmx-request");
 						if (pending) pending.dataset.superseded = "true";
@@ -180,11 +178,36 @@ templ Page(crawls []job.Crawl) {
 					source.querySelector(".results-load-error").hidden = true;
 				});
 				document.addEventListener("htmx:error", function (event) {
-					showResultPageError(event.detail.ctx?.sourceElement);
+					showRequestError(event.detail.ctx, "The request could not complete. Check your connection and try again.");
 				});
 				document.addEventListener("htmx:finally:request", function (event) {
-					const source = event.detail.ctx.sourceElement;
+					const context = event.detail.ctx;
+					const source = context.sourceElement;
+					const group = source.closest(".results-filter");
+					if (group && filterRequests.get(group) === context) filterRequests.delete(group);
 					if (source.matches(".results-next-page")) source.setAttribute("aria-busy", "false");
+					if (source.matches("[hx-delete]")) clearingHistory = false;
+					if (source.matches("form, .backlink-toggle")) source.setAttribute("aria-busy", "false");
+					if (source.matches(".backlink-toggle")) syncBacklinks(source);
+				});
+				document.addEventListener("htmx:after:swap", function (event) {
+					const source = event.detail.ctx.sourceElement;
+					if (source.matches(".backlink-toggle")) {
+						source.dataset.loaded = "true";
+						syncBacklinks(source);
+					}
+					updateActiveCrawl();
+				});
+				document.addEventListener("batchFinished", function (event) {
+					const form = document.getElementById(event.detail.formID);
+					if (!form) return;
+					if (event.detail.complete) {
+						form.reset();
+						if (form.id === "crawl-form") closeCrawlModal();
+						else form.elements.url.focus();
+					} else {
+						form.elements.url.value = event.detail.failed.join(form.id === "crawl-form" ? "\n" : ", ");
+					}
 				});
 				document.addEventListener("keydown", function (event) {
 					const modal = document.getElementById("crawl-modal");
@@ -199,22 +222,24 @@ templ Page(crawls []job.Crawl) {
 				document.addEventListener("htmx:after:request", function (event) {
 					const context = event.detail.ctx;
 					const source = context.sourceElement;
-					if (source.matches(".results-next-page") && !context.response.raw.ok) {
-						showResultPageError(source);
+					if (obsoleteRequest(context)) {
 						event.preventDefault();
 						return;
 					}
-					if (context.response.raw.ok && source.id === "crawl-form") {
-						closeCrawlModal();
-						source.reset();
-					} else if (context.response.raw.ok && source.classList.contains("activity-item")) {
-						document.querySelectorAll(".activity-item[aria-current]").forEach((item) => item.removeAttribute("aria-current"));
-						source.setAttribute("aria-current", "true");
+					const validation = source.matches("form") && context.response.raw.status === 422 &&
+						context.response.raw.headers.get("HX-Retarget") === "#" + source.id + " .form-errors";
+					if (!context.response.raw.ok && !validation) {
+						showRequestError(context, context.text?.trim().startsWith("<") ? "Unable to complete the request. Please try again." : context.text || "Unable to complete the request.");
+						event.preventDefault();
+						return;
 					}
+					if (source.matches(".activity-item")) selectedCrawl = source.dataset.crawlId;
+					if (source.matches("[hx-delete]")) selectedCrawl = null;
 				});
 			</script>
 		</head>
 		<body class="min-h-screen bg-surface type-content tracking-normal text-ink antialiased [&_button]:cursor-pointer [&_button]:outline-none">
+			<div id="request-error" role="alert" class="sticky top-0 z-50 rounded-md bg-danger/20 px-3 py-2 type-content text-ink" hidden></div>
 			<div class="app-shell grid min-h-screen w-full grid-rows-[auto_auto_1fr] lg:grid-cols-[350px_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
 				<header class="border-b border-line bg-surface px-8 py-[18px] lg:col-start-1 lg:row-start-1 lg:border-b-0 lg:border-r lg:p-7">
 					<a href="/" onclick="resetActiveCrawl()" class="inline-flex items-center gap-2.5" aria-label="Scout home">
@@ -233,7 +258,7 @@ templ Page(crawls []job.Crawl) {
 								<span>New crawl</span>
 								<kbd class="ml-auto rounded bg-transparent px-1.5 py-0.5 type-meta font-medium text-ink/60 opacity-0 ring-1 ring-inset ring-ink/15 transition-opacity group-hover:opacity-100">Ctrl+K</kbd>
 							</button>
-							<button type="button" hx-delete="/crawls" hx-target="#crawl-list" hx-swap="innerHTML" class="flex min-h-[38px] w-auto items-center gap-1.5 rounded-[5px] border border-transparent px-[11px] py-[9px] text-left type-content font-medium text-ink/70 hover:bg-stone-200 hover:text-danger active:bg-stone-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 lg:w-full">
+							<button type="button" hx-delete="/crawls" hx-target="#crawl-list" hx-swap="innerHTML" hx-sync="#crawl-list:queue all" hx-disable="this" class="flex min-h-[38px] w-auto items-center gap-1.5 rounded-[5px] border border-transparent px-[11px] py-[9px] text-left type-content font-medium text-ink/70 hover:bg-stone-200 hover:text-danger active:bg-stone-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 lg:w-full">
 								<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M19 6l-1 14c-.1 1-1 2-2 2H8c-1 0-1.9-1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
 								<span>Clear history</span>
 							</button>
@@ -267,7 +292,8 @@ templ Page(crawls []job.Crawl) {
 }
 
 templ CrawlForm() {
-	<form id="crawl-form" onsubmit="submitCrawls(event, this)" onkeydown="submitCrawlFormWithKeyboard(event, this)" class="w-full space-y-7">
+	<form id="crawl-form" hx-post="/crawls/batch" hx-target="find .form-errors" hx-swap="innerHTML" hx-sync="#crawl-list:drop" hx-disable="find button[type=submit]" onkeydown="submitCrawlFormWithKeyboard(event, this)" class="w-full space-y-7">
+		<input type="hidden" name="formID" value="crawl-form"/>
 		<div>
 			<h2 id="crawl-form-heading" class="mb-5 flex items-center gap-2 font-display text-[26px] font-medium leading-[1.2]">
 				<span>Check your site</span>
@@ -290,7 +316,7 @@ templ CrawlForm() {
 				<span class="font-medium">only check links on this page</span>
 			</label>
 		</div>
-		<div id="form-error" aria-live="polite"></div>
+		<div id="form-error" class="form-errors" aria-live="polite"></div>
 	</form>
 }
 
@@ -298,9 +324,10 @@ templ ResultsEmptyState(crawls []job.Crawl) {
 	<section class="relative grid min-h-[420px] place-items-center lg:min-h-[calc(100vh-48px)]" aria-labelledby="quick-crawl-heading">
 		<div class="relative w-full max-w-md py-10 motion-safe:animate-arrive">
 			<h1 id="quick-crawl-heading" class="mb-5 flex items-center gap-2 font-display text-[26px] font-medium leading-[1.2]">
-				<span>Let's go!</span>
+				<span>Let's go</span>
 			</h1>
-			<form id="quick-crawl-form" onsubmit="submitCrawls(event, this)">
+			<form id="quick-crawl-form" hx-post="/crawls/batch" hx-target="find .form-errors" hx-swap="innerHTML" hx-sync="#crawl-list:drop" hx-disable="find button[type=submit]">
+				<input type="hidden" name="formID" value="quick-crawl-form"/>
 				<div class="relative">
 					<input name="url" type="text" inputmode="url" autocomplete="url" list="recent-urls" required placeholder="quick crawl..." aria-label="Website address" class="peer min-h-12 w-full rounded-md border border-[#d6d6d6] bg-white py-3 pl-4 pr-28 type-content text-ink shadow-[0_2px_3px_#00000004] outline-none placeholder:text-ink/60 focus:border-[#555] focus:outline-[3px] focus:outline-[#2525250c]"/>
 					<button type="submit" aria-label="Start crawl" title="Start crawl" class="absolute right-1.5 top-1/2 grid h-9 w-24 -translate-y-1/2 place-items-center rounded bg-action text-white shadow-sm hover:bg-action/90 active:bg-action/80 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 disabled:cursor-wait disabled:opacity-60 peer-placeholder-shown:hidden">
@@ -314,7 +341,7 @@ templ ResultsEmptyState(crawls []job.Crawl) {
 					}
 				</datalist>
 				<input name="media" type="checkbox" hidden/>
-				<div id="form-error" class="mt-3" aria-live="polite"></div>
+				<div id="quick-form-error" class="form-errors mt-3" aria-live="polite"></div>
 			</form>
 		</div>
 	</section>
@@ -325,9 +352,22 @@ templ EmptyState() {
 }
 
 templ CreateCrawlResponse(crawl job.Crawl) {
-	<div id="form-error" hx-swap-oob="true"></div>
 	<div id="empty-state" hx-swap-oob="delete"></div>
 	@CrawlRow(crawl)
+}
+
+templ BatchCrawlResponse(crawls []job.Crawl, messages []string) {
+	for _, message := range messages {
+		@FormError(message)
+	}
+	if len(crawls) > 0 {
+		<div id="empty-state" hx-swap-oob="delete"></div>
+		<div id="crawl-list" hx-swap-oob="afterbegin">
+			for i := len(crawls) - 1; i >= 0; i-- {
+				@CrawlRow(crawls[i])
+			}
+		</div>
+	}
 }
 
 templ ClearCrawlsResponse() {
@@ -343,7 +383,7 @@ templ FormError(message string) {
 
 templ CrawlRow(crawl job.Crawl) {
 	<div id={ "crawl-" + crawl.ID } class="relative" { pollingAttributes(crawl)... }>
-		<button type="button" class="activity-item block w-full rounded-[5px] border border-transparent bg-transparent px-[11px] py-3 text-left transition-colors duration-150 hover:bg-[#f0f0f0] aria-[current=true]:bg-[#f0f0f0] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25" hx-get={ "/crawls/" + url.PathEscape(crawl.ID) + "/results" } hx-target="#results" hx-swap="innerHTML">
+		<button type="button" id={ "select-" + crawl.ID } data-crawl-id={ crawl.ID } hx-sync="#results:replace" class="activity-item block w-full rounded-[5px] border border-transparent bg-transparent px-[11px] py-3 text-left transition-colors duration-150 hover:bg-[#f0f0f0] aria-[current=true]:bg-[#f0f0f0] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25" hx-get={ "/crawls/" + url.PathEscape(crawl.ID) + "/results" } hx-target="#results" hx-swap="innerHTML">
 			<span class="flex items-center justify-between gap-3">
 				<span class="min-w-0 truncate type-content font-medium">{ displayHost(crawl.URL) }</span>
 				<span class="flex h-5 w-6 shrink-0 items-center justify-center">
@@ -369,7 +409,7 @@ templ CrawlRow(crawl job.Crawl) {
 			</span>
 		</button>
 		if crawl.Status == job.StatusCompleted {
-			<button type="button" aria-label="Replay crawl" title="Replay crawl" class="absolute bottom-2 right-3 grid size-6 place-items-center rounded-md text-ink/45 hover:bg-stone-300 hover:text-ink active:bg-stone-400 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 disabled:cursor-wait disabled:opacity-50" hx-post={ "/crawls/" + url.PathEscape(crawl.ID) + "/replay" } hx-target="#crawl-list" hx-swap="afterbegin" hx-disable="this">
+			<button type="button" hx-sync="#crawl-list:drop" aria-label="Replay crawl" title="Replay crawl" class="absolute bottom-2 right-3 grid size-6 place-items-center rounded-md text-ink/45 hover:bg-stone-300 hover:text-ink active:bg-stone-400 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 disabled:cursor-wait disabled:opacity-50" hx-post={ "/crawls/" + url.PathEscape(crawl.ID) + "/replay" } hx-target="#crawl-list" hx-swap="afterbegin" hx-disable="this">
 				<svg class="size-3.5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-15 6.7L3 16"></path><path d="M8 16H3v5"></path></svg>
 			</button>
 		}
@@ -400,7 +440,7 @@ templ CrawlResults(crawl job.ResultsSummary) {
 			}
 		</div>
 		if crawl.Status == job.StatusQueued || crawl.Status == job.StatusRunning {
-			<div class="py-8" hx-get={ "/crawls/" + url.PathEscape(crawl.ID) + "/results" } hx-trigger="every 1s" hx-target="#results" hx-swap="innerHTML">
+			<div class="py-8" hx-get={ "/crawls/" + url.PathEscape(crawl.ID) + "/results" } hx-trigger="every 1s" hx-target="#results" hx-swap="innerHTML" hx-sync="#results:drop">
 				<div class="mb-3 flex justify-between type-meta"><span>Crawling</span><span class="text-ink/50">{ strconv.Itoa(crawl.Progress.Checked) } checked</span></div>
 				<div class="h-1 overflow-hidden rounded-full bg-white/15"><div class="h-full rounded-full bg-action transition-all" style={ "width:" + progressPercent(crawl.Crawl) + "%" }></div></div>
 			</div>
@@ -452,20 +492,17 @@ templ ResultRows(crawlID string, results job.ResultsPage, view string, query str
 					if len(link.Backlinks) > 0 {
 						<tr
 							class="result-row group cursor-pointer border-b border-[#eee] bg-surface hover:bg-[#f4f4f4] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink/25"
-							role="button"
-							tabindex="0"
-							aria-expanded="false"
-							aria-controls={ backlinksRowID(index) }
-							hx-get={ "/crawls/" + url.PathEscape(crawlID) + "/results/" + strconv.Itoa(index) + "/backlinks" }
-							hx-trigger="click once"
-							hx-target={ "#" + backlinksRowID(index) }
-							hx-swap="outerHTML"
-							onclick="toggleBacklinks(event, this)"
-							onkeydown="toggleBacklinksWithKeyboard(event, this)"
+							onclick="if (!event.target.closest('a, button')) toggleBacklinks(this.querySelector('.backlink-toggle'))"
 						>
-							@ResultCells(link, true)
+							@ResultCellsFor(link, true, crawlID, index)
 						</tr>
-						<tr id={ backlinksRowID(index) } class="hidden"><td colspan="5"></td></tr>
+						<tr id={ backlinksRowID(index) } class="hidden"><td colspan="5" class="p-3">
+							<span class="backlinks-loading" role="status">Loading backlinks...</span>
+							<span class="backlinks-error" role="alert" hidden>
+								Couldn't load backlinks.
+								<button type="button" class="underline" onclick="loadBacklinks(this.closest('.result-group').querySelector('.backlink-toggle'))">Retry</button>
+							</span>
+						</td></tr>
 					} else {
 						<tr class="result-row border-b border-[#eee] bg-white hover:bg-[#f4f4f4]">
 							@ResultCells(link, false)
@@ -490,10 +527,16 @@ templ ResultRows(crawlID string, results job.ResultsPage, view string, query str
 }
 
 templ ResultCells(link crawler.LinkResult, expandable bool) {
+	@ResultCellsFor(link, expandable, "", 0)
+}
+
+templ ResultCellsFor(link crawler.LinkResult, expandable bool, crawlID string, index int) {
 	<td class="max-w-md py-2 pr-6">
 		<div class="flex min-w-0 items-center gap-2">
 			if expandable {
-				<svg class="size-3 shrink-0 transition-transform group-aria-expanded:rotate-90" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+				<button type="button" class="backlink-toggle group/disclosure shrink-0 rounded p-1 focus-visible:ring-2 focus-visible:ring-ink/25" aria-label="Toggle backlinks" aria-expanded="false" aria-controls={ backlinksRowID(index) } aria-busy="false" onclick="toggleBacklinks(this)" hx-get={ "/crawls/" + url.PathEscape(crawlID) + "/results/" + strconv.Itoa(index) + "/backlinks" } hx-trigger="load-backlinks" hx-sync="this:drop" hx-target={ "#" + backlinksRowID(index) } hx-swap="outerHTML">
+				<svg class="size-3 shrink-0 transition-transform group-aria-expanded/disclosure:rotate-90" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+				</button>
 			} else {
 				<span class="size-3 shrink-0" aria-hidden="true"></span>
 			}
@@ -513,7 +556,7 @@ templ ResultCells(link crawler.LinkResult, expandable bool) {
 }
 
 templ BacklinksRow(index int, backlinks []string) {
-	<tr id={ backlinksRowID(index) } class="bg-action/[0.035]">
+	<tr id={ backlinksRowID(index) } class="hidden bg-action/[0.035]">
 		<td colspan="5" class="pb-4 pl-5 pr-3 pt-1">
 			<div class="pl-2">
 				<p class="mb-2 type-content text-ink/40">Backlinks</p>

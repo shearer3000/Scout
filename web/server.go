@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"embed"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"scout/web/job"
 	"scout/web/views"
@@ -52,6 +54,7 @@ func NewServer(jobs *job.Store, runner enqueuer, logger *slog.Logger, options ..
 	mux.Handle("GET /favicon.svg", http.FileServerFS(assets))
 	mux.HandleFunc("GET /{$}", server.index)
 	mux.HandleFunc("POST /crawls", server.createCrawl)
+	mux.HandleFunc("POST /crawls/batch", server.createCrawls)
 	mux.HandleFunc("POST /crawls/{id}/replay", server.replayCrawl)
 	mux.HandleFunc("DELETE /crawls", server.clearCrawls)
 	mux.HandleFunc("GET /crawls/{id}", server.getCrawl)
@@ -141,7 +144,73 @@ func (server *Server) replayCrawl(w http.ResponseWriter, r *http.Request) {
 	server.startCrawl(w, r, source.URL, source.Media, source.Single)
 }
 
+func (server *Server) createCrawls(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 8*1024)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Unable to read the submitted addresses (maximum 8 KB).", http.StatusBadRequest)
+		return
+	}
+	formID := r.FormValue("formID")
+	if formID != "crawl-form" && formID != "quick-crawl-form" {
+		http.Error(w, "Invalid crawl form.", http.StatusBadRequest)
+		return
+	}
+	addresses := strings.FieldsFunc(r.FormValue("url"), func(r rune) bool {
+		return r == ',' || unicode.IsSpace(r)
+	})
+	failed := make([]string, 0)
+	messages := make([]string, 0)
+	crawls := make([]job.Crawl, 0)
+	for _, address := range addresses {
+		rawURL, valid := normaliseURL(address)
+		if !valid {
+			failed = append(failed, address)
+			messages = append(messages, address+": Enter an HTTP or HTTPS address.")
+			continue
+		}
+		crawl, _, message := server.queueCrawl(r, rawURL, r.Form.Has("media"), r.Form.Has("single"))
+		if crawl.ID != "" {
+			crawls = append(crawls, crawl)
+		}
+		if message != "" {
+			failed = append(failed, address)
+			messages = append(messages, address+": "+message)
+		}
+	}
+	if len(addresses) == 0 {
+		messages = append(messages, "Enter at least one HTTP or HTTPS address.")
+	}
+	event, err := json.Marshal(map[string]any{
+		"batchFinished": map[string]any{"formID": formID, "failed": failed, "complete": len(messages) == 0},
+	})
+	if err != nil {
+		server.logger.Error("encode batch event", "error", err)
+		http.Error(w, "Unable to render the submission outcome.", http.StatusInternalServerError)
+		return
+	}
+	status := http.StatusAccepted
+	if len(messages) > 0 {
+		status = http.StatusMultiStatus
+		if len(failed) == len(addresses) {
+			status = http.StatusUnprocessableEntity
+		}
+	}
+	w.Header().Set("HX-Trigger", string(event))
+	w.Header().Set("HX-Retarget", "#"+formID+" .form-errors")
+	server.render(w, r, status, views.BatchCrawlResponse(crawls, messages))
+}
+
 func (server *Server) startCrawl(w http.ResponseWriter, r *http.Request, rawURL string, media bool, single bool) {
+	crawl, status, message := server.queueCrawl(r, rawURL, media, single)
+	if message != "" {
+		http.Error(w, message, status)
+		return
+	}
+	w.Header().Set("Location", "/crawls/"+url.PathEscape(crawl.ID))
+	server.render(w, r, http.StatusAccepted, views.CreateCrawlResponse(crawl))
+}
+
+func (server *Server) queueCrawl(r *http.Request, rawURL string, media bool, single bool) (job.Crawl, int, string) {
 	now := time.Now().UTC()
 	crawl := job.Crawl{
 		ID:        uuid.NewString(),
@@ -154,8 +223,7 @@ func (server *Server) startCrawl(w http.ResponseWriter, r *http.Request, rawURL 
 		UpdatedAt: now,
 	}
 	if !server.jobs.Create(crawl) {
-		http.Error(w, "Crawl capacity reached. Clear old crawls or try again later.", http.StatusTooManyRequests)
-		return
+		return job.Crawl{}, http.StatusTooManyRequests, "Crawl capacity reached. Clear old crawls or try again later."
 	}
 	if !server.runner.Enqueue(crawl.ID, crawl.URL, crawl.Media, crawl.Single) {
 		server.jobs.Update(crawl.ID, func(crawl *job.Crawl) {
@@ -163,12 +231,11 @@ func (server *Server) startCrawl(w http.ResponseWriter, r *http.Request, rawURL 
 			crawl.Error = "The crawl queue is full."
 			crawl.UpdatedAt = time.Now().UTC()
 		})
-		http.Error(w, "Crawl queue is full", http.StatusServiceUnavailable)
-		return
+		crawl.Status = job.StatusFailed
+		crawl.Error = "The crawl queue is full."
+		return crawl, http.StatusServiceUnavailable, "Crawl queue is full. Try again later."
 	}
-
-	w.Header().Set("Location", "/crawls/"+url.PathEscape(crawl.ID))
-	server.render(w, r, http.StatusAccepted, views.CreateCrawlResponse(crawl))
+	return crawl, http.StatusAccepted, ""
 }
 
 func (server *Server) clearCrawls(w http.ResponseWriter, r *http.Request) {

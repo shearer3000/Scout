@@ -32,16 +32,15 @@ func TestCrawlFormAcceptsMultipleAddresses(t *testing.T) {
 
 	body := rendered.String()
 	for _, want := range []string{
-		`onsubmit="submitCrawls(event, this)"`,
+		`hx-post="/crawls/batch"`,
 		`onkeydown="submitCrawlFormWithKeyboard(event, this)"`,
 		`<textarea id="url" name="url"`,
 		`block h-52 min-h-32 w-full resize-y`,
 		`px-4 pb-14 pt-3`,
 		`absolute bottom-3 right-3 grid h-9 w-24`,
-		`input.split(/[\s,]+/)`,
 		`form.requestSubmit();`,
-		`const single = form.elements.single?.checked ?? false;`,
-		`if (single) body.set("single", "on");`,
+		`hx-sync="#crawl-list:drop"`,
+		`hx-disable="find button[type=submit]"`,
 		`aria-keyshortcuts="Control+Enter Meta+Enter"`,
 	} {
 		if !strings.Contains(body, want) {
@@ -119,11 +118,11 @@ func TestPageRendersQuickCrawlAsDefaultView(t *testing.T) {
 
 		body := rendered.String()
 		for _, want := range []string{
-			`Let's go!`,
+			`Let's go`,
 			`class="relative grid min-h-[420px] place-items-center lg:min-h-[calc(100vh-48px)]"`,
 			`class="relative w-full max-w-md py-10 motion-safe:animate-arrive"`,
 			`bg-beta`,
-			`id="quick-crawl-form" onsubmit="submitCrawls(event, this)"`,
+			`id="quick-crawl-form" hx-post="/crawls/batch"`,
 			`name="url" type="text"`,
 			`placeholder="quick crawl..."`,
 			`name="media" type="checkbox" hidden`,
@@ -725,7 +724,7 @@ func TestResultCellsReservesDisclosureSpace(t *testing.T) {
 		slot := `<span class="size-3 shrink-0" aria-hidden="true"></span>`
 		if expandable {
 			name = "with-backlinks"
-			slot = `<svg class="size-3 shrink-0 transition-transform group-aria-expanded:rotate-90"`
+			slot = `<button type="button" class="backlink-toggle`
 		}
 		t.Run(name, func(t *testing.T) {
 			var output bytes.Buffer
@@ -764,11 +763,11 @@ func TestCrawlResultsLazilyRendersBacklinkDisclosure(t *testing.T) {
 
 	html := output.String()
 	for _, want := range []string{
-		`role="button"`,
+		`aria-label="Toggle backlinks"`,
 		`aria-expanded="false"`,
 		`aria-controls="backlinks-0"`,
 		`hx-get="/crawls/123e4567-e89b-12d3-a456-426614174000/results/0/backlinks"`,
-		`hx-trigger="click once"`,
+		`hx-trigger="load-backlinks"`,
 		`id="backlinks-0"`,
 		`>1 refs</span>`,
 		`aria-label="Open https://example.com/target in a new tab"`,
@@ -916,7 +915,8 @@ func TestPageUsesHTMX4(t *testing.T) {
 		`htmx:after:request`,
 		`event.detail.ctx`,
 		`context.response.raw.ok`,
-		`htmx.process(outcome.row)`,
+		`context.response.raw.headers.get("HX-Retarget")`,
+		`function obsoleteRequest(context)`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("rendered page does not contain %q", want)

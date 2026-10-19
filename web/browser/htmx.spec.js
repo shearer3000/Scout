@@ -1,0 +1,255 @@
+const { test, expect } = require("@playwright/test");
+
+const activity = (page, suffix) => page.locator(`.activity-item[data-crawl-id$="-${suffix}"]`);
+const deferred = () => {
+  let resolve;
+  const promise = new Promise((done) => { resolve = done; });
+  return { promise, resolve };
+};
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    window.testPageErrors = [];
+    window.testFinishedRequests = [];
+    window.addEventListener("error", (event) => window.testPageErrors.push(event.message));
+    window.addEventListener("unhandledrejection", (event) => window.testPageErrors.push(String(event.reason)));
+    document.addEventListener("htmx:finally:request", (event) => window.testFinishedRequests.push(event.detail.ctx.request.action));
+  });
+  await page.route("https://**/*", async (route) => {
+    if (route.request().url().includes("htmx.org@4.0.0/")) {
+      await route.fulfill({ path: require.resolve("htmx.org"), contentType: "text/javascript" });
+    } else {
+      await route.abort();
+    }
+  });
+  await page.goto("/");
+  // These tests cover behaviour without depending on Tailwind's CDN compiler.
+  await page.addStyleTag({ content: ".hidden { display: none !important; }" });
+});
+
+test.afterEach(async ({ page }) => {
+  expect(await page.evaluate(() => window.testPageErrors)).toEqual([]);
+});
+
+for (const status of [404, 429, 503]) {
+  test(`HTTP ${status} preserves results and activity`, async ({ page }) => {
+    await activity(page, "a").click();
+    await expect(page.locator(".result-group")).toHaveCount(200);
+    await page.route("**/results/rows?*", (route) => route.fulfill({ status, body: `Failure ${status}` }));
+    await page.getByRole("searchbox").fill("page-001");
+    await expect(page.locator("#request-error")).toHaveText(`Failure ${status}`);
+    await expect(page.locator(".result-group")).toHaveCount(200);
+    await page.route("**/replay", (route) => route.fulfill({ status, body: `Replay ${status}` }));
+    await page.getByRole("button", { name: "Replay crawl", exact: true }).first().click();
+    await expect(page.locator("#request-error")).toHaveText(`Replay ${status}`);
+    await expect(page.locator(".activity-item")).toHaveCount(3);
+    await page.route("**/crawls/*/results", (route) => route.fulfill({ status, body: `Navigation ${status}` }));
+    await activity(page, "b").click();
+    await expect(page.locator("#request-error")).toHaveText(`Navigation ${status}`);
+    await expect(page.locator(".result-group")).toHaveCount(200);
+    await page.route("**/crawls", (route) => route.fulfill({ status, body: `Clear ${status}` }));
+    await page.getByRole("button", { name: "Clear history", exact: true }).click();
+    await expect(page.locator("#request-error")).toHaveText(`Clear ${status}`);
+    await expect(page.locator(".activity-item")).toHaveCount(3);
+    await expect(page.locator(".result-group")).toHaveCount(200);
+  });
+}
+
+test("a delayed selection cannot overwrite the latest selection", async ({ page }) => {
+  const received = deferred();
+  const release = deferred();
+  const delivered = deferred();
+  await page.route("**/crawls/*-a/results", async (route) => {
+    const response = await route.fetch();
+    received.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+    delivered.resolve();
+  });
+  await activity(page, "a").click();
+  await received.promise;
+  await activity(page, "b").click();
+  await expect(page.locator("#results")).toContainText("b.example");
+  release.resolve();
+  await delivered.promise;
+  await expect(page.locator("#results")).toContainText("b.example");
+  await expect(activity(page, "b")).toHaveAttribute("aria-current", "true");
+  await expect(activity(page, "a")).not.toHaveAttribute("aria-current");
+});
+
+test("old progress cannot replace a newly selected crawl; selection survives row polling", async ({ page }) => {
+  await activity(page, "running").click();
+  await expect(page.locator("#results")).toContainText("Crawling");
+  await expect(activity(page, "running")).toHaveAttribute("aria-current", "true");
+  const rowPoll = page.waitForResponse((response) => /-running$/.test(new URL(response.url()).pathname));
+  await rowPoll;
+  await expect(activity(page, "running")).toHaveAttribute("aria-current", "true");
+  await expect(activity(page, "running")).toBeFocused();
+  const received = deferred();
+  const release = deferred();
+  const delivered = deferred();
+  await page.route("**/crawls/*-running/results", async (route) => {
+    const response = await route.fetch();
+    received.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+    delivered.resolve();
+  });
+  await received.promise;
+  await activity(page, "b").click();
+  await expect(page.locator("#results")).toContainText("b.example");
+  release.resolve();
+  await delivered.promise;
+  await expect(page.locator("#results")).toContainText("b.example");
+});
+
+test("backlinks retry after failure, preserve collapsed state, and load only once", async ({ page }) => {
+  await activity(page, "a").click();
+  const button = page.getByRole("button", { name: "Toggle backlinks" }).first();
+  const row = page.locator("#backlinks-0");
+  let requests = 0;
+  const received = deferred();
+  const release = deferred();
+  const delivered = deferred();
+  await page.route("**/results/0/backlinks", async (route) => {
+    requests++;
+    if (requests === 1) {
+      await route.fulfill({ status: 503, body: "Unavailable" });
+    } else {
+      const response = await route.fetch();
+      received.resolve();
+      await release.promise;
+      await route.fulfill({ response });
+      delivered.resolve();
+    }
+  });
+  await button.click();
+  await expect(row).toContainText("Couldn't load backlinks");
+  await row.getByRole("button", { name: "Retry" }).click();
+  await received.promise;
+  await button.click();
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  release.resolve();
+  await delivered.promise;
+  await expect(button).toHaveAttribute("aria-busy", "false");
+  await expect(row).toBeHidden();
+  await button.press("Enter");
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("https://source.example/");
+  await button.press("Space");
+  await expect(row).toBeHidden();
+  expect(requests).toBe(2);
+  const external = page.locator(".result-row").first().getByRole("link");
+  await external.focus();
+  const popup = page.waitForEvent("popup");
+  await external.press("Enter");
+  await (await popup).close();
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+});
+
+test("batch submission retains invalid entries, options, and scoped errors", async ({ page }) => {
+  await page.getByRole("button", { name: /^New crawl/ }).click();
+  await page.locator("#url").fill("example.com, ftp://invalid.example\nexample.org");
+  await page.locator("#crawl-form input[name=media]").check();
+  await page.locator("#crawl-form input[name=single]").check();
+  await page.getByRole("button", { name: "Start crawls", exact: true }).click();
+  await expect(page.locator("#form-error")).toContainText("ftp://invalid.example");
+  await expect(page.locator("#url")).toHaveValue("ftp://invalid.example");
+  await expect(page.locator("#crawl-form input[name=media]")).toBeChecked();
+  await expect(page.locator("#crawl-form input[name=single]")).toBeChecked();
+  await expect(page.locator("#crawl-modal")).toBeVisible();
+  await expect(page.locator(".activity-item")).toHaveCount(5);
+  await expect(page.locator("#quick-form-error")).toBeEmpty();
+  await page.waitForResponse((response) => /\/crawls\/[a-f0-9-]{36}$/.test(new URL(response.url()).pathname));
+  await page.locator("#url").fill("example.net");
+  await page.locator("#url").press("Control+Enter");
+  await expect(page.locator("#crawl-modal")).toBeHidden();
+  await expect(page.locator("#url")).toHaveValue("");
+  await expect(page.locator(".activity-item")).toHaveCount(6);
+});
+
+test("quick-form validation and transport failures retain the submitted address", async ({ page }) => {
+  const input = page.locator("#quick-crawl-form input[name=url]");
+  await input.fill("ftp://invalid.example");
+  await page.getByRole("button", { name: "Start crawl", exact: true }).click();
+  await expect(page.locator("#quick-form-error")).toContainText("HTTP or HTTPS");
+  await expect(input).toHaveValue("ftp://invalid.example");
+  await expect(page.locator("#form-error")).toBeEmpty();
+  await page.route("**/crawls/batch", (route) => route.abort());
+  await input.fill("example.com");
+  await page.getByRole("button", { name: "Start crawl", exact: true }).click();
+  await expect(page.locator("#quick-form-error")).toContainText("Check your connection");
+  await expect(input).toHaveValue("example.com");
+  await expect(page.getByRole("button", { name: "Start crawl", exact: true })).toBeEnabled();
+});
+
+test("clear waits for submission; duplicate submits are dropped", async ({ page }) => {
+  const received = deferred();
+  const release = deferred();
+  await page.route("**/crawls/batch", async (route) => {
+    const response = await route.fetch();
+    received.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  await page.locator("#quick-crawl-form input[name=url]").fill("example.com");
+  await page.getByRole("button", { name: "Start crawl", exact: true }).click();
+  await received.promise;
+  let submissions = 0;
+  page.on("request", (request) => { if (request.method() === "POST") submissions++; });
+  await page.locator("#quick-crawl-form").evaluate((form) => form.requestSubmit());
+  let deletes = 0;
+  page.on("request", (request) => { if (request.method() === "DELETE") deletes++; });
+  await page.getByRole("button", { name: "Clear history", exact: true }).click();
+  expect(deletes).toBe(0);
+  release.resolve();
+  await expect(page.locator("#empty-state")).toBeVisible();
+  await expect(page.locator(".activity-item")).toHaveCount(0);
+  await expect(page.locator("#quick-crawl-form")).toBeVisible();
+  expect(deletes).toBe(1);
+  expect(submissions).toBe(0);
+});
+
+test("clear prevents a delayed history poll from restoring a deleted crawl", async ({ page }) => {
+  const received = deferred();
+  const release = deferred();
+  await page.route("**/crawls/*-running", async (route) => {
+    const response = await route.fetch();
+    received.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  await received.promise;
+  await page.getByRole("button", { name: "Clear history", exact: true }).click();
+  await expect(page.locator("#empty-state")).toBeVisible();
+  const before = await page.evaluate(() => window.testFinishedRequests.filter((url) => url.endsWith("-running")).length);
+  release.resolve();
+  await page.waitForFunction((count) => window.testFinishedRequests.filter((url) => url.endsWith("-running")).length > count, before);
+  await expect(page.locator(".activity-item")).toHaveCount(0);
+  await expect(page.locator("#empty-state")).toBeVisible();
+});
+
+test("filtering supersedes delayed pagination", async ({ page }) => {
+  await activity(page, "a").click();
+  await expect(page.locator(".result-group")).toHaveCount(200);
+  const received = deferred();
+  const release = deferred();
+  const delivered = deferred();
+  await page.route("**/results/rows?*page=2*", async (route) => {
+    const response = await route.fetch();
+    received.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+    delivered.resolve();
+  });
+  await page.locator(".results-next-page").scrollIntoViewIfNeeded();
+  await received.promise;
+  await page.getByRole("searchbox").fill("page-001");
+  await expect(page.locator(".result-group")).toHaveCount(1);
+  release.resolve();
+  await delivered.promise;
+  await expect(page.locator(".result-group")).toHaveCount(1);
+  await expect(page.locator(".result-group")).toContainText("page-001");
+  await expect(page.locator(".results-load-error")).toHaveCount(0);
+  await expect(page.locator("#request-error")).toBeHidden();
+});

@@ -8,7 +8,7 @@ The favicon is a plain ink (`#202020`) serif S on a transparent background, with
 - `type-meta`: DM Mono, 12px (0.75rem), 16px line height. Job IDs, timestamps, statuses, counts, response types, durations, sizes, keyboard chords, and the results table legend.
 - The body defaults to `type-content`. Apply `type-meta` to metadata rather than mixed-content containers.
 - Metric labels and section labels are content; metric values are metadata. Keyboard descriptions are content; the keys are metadata.
-- Exceptions: `scout`, `Let's go!`, `Check your site`, and `Results` use Lora at 26px; `beta` uses DM Mono at 9px.
+- Exceptions: `scout`, `Let's go`, `Check your site`, and `Results` use Lora at 26px; `beta` uses DM Mono at 9px.
 - Use spacing, colour, and normal/medium weight for hierarchy, not additional text sizes. New crawl, Clear history, All, and Warnings only use medium (`font-medium`, 500) to distinguish controls from normal text. Icons have independent dimensions.
 
 ## Theme Tokens

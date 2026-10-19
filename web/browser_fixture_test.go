@@ -1,0 +1,62 @@
+package web
+
+import (
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"testing"
+	"time"
+
+	"scout/crawler"
+	"scout/web/job"
+)
+
+type browserEnqueuer struct{}
+
+func (browserEnqueuer) Enqueue(string, string, bool, bool) bool { return true }
+
+// This opt-in server uses real handlers and templates without making outbound crawl requests.
+func TestBrowserFixture(t *testing.T) {
+	address := os.Getenv("SCOUT_BROWSER_ADDR")
+	if address == "" {
+		t.Skip("started by the Playwright web server")
+	}
+	jobs := job.NewStore()
+	handler := NewServer(jobs, browserEnqueuer{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	listener, err := net.Listen("tcp", address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	fixture := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			if _, err := r.Cookie(sessionCookieName); err != nil {
+				owner := jobs.Session("", time.Now())
+				r.AddCookie(&http.Cookie{Name: sessionCookieName, Value: owner})
+				for _, suffix := range []string{"a", "b", "running"} {
+					crawl := job.Crawl{ID: owner + "-" + suffix, OwnerID: owner, URL: "https://" + suffix + ".example/", Status: job.StatusCompleted, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+					if suffix == "running" {
+						crawl.Status = job.StatusRunning
+					} else {
+						links := make([]crawler.LinkResult, 250)
+						for i := range links {
+							links[i] = crawler.LinkResult{URL: fmt.Sprintf("https://%s.example/page-%03d", suffix, i), StatusCode: 200, Backlinks: []string{"https://source.example/"}}
+						}
+						crawl.Result = &crawler.CrawlResult{Links: links}
+					}
+					if !jobs.Create(crawl) {
+						t.Error("unable to seed browser fixture")
+					}
+				}
+			}
+		}
+		handler.ServeHTTP(w, r)
+	})
+	t.Logf("Browser fixture listening on %s", address)
+	if err := http.Serve(listener, fixture); err != nil {
+		t.Fatal(err)
+	}
+}
