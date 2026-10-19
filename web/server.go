@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"embed"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -30,6 +31,9 @@ type Server struct {
 
 const sessionCookieName = "scout_session"
 
+//go:embed favicon.svg
+var assets embed.FS
+
 type sessionKey struct{}
 
 type ServerOptions struct {
@@ -42,6 +46,7 @@ func NewServer(jobs *job.Store, runner enqueuer, logger *slog.Logger, options ..
 		server.secureCookies = options[0].SecureCookies
 	}
 	mux := http.NewServeMux()
+	mux.Handle("GET /favicon.svg", http.FileServerFS(assets))
 	mux.HandleFunc("GET /{$}", server.index)
 	mux.HandleFunc("POST /crawls", server.createCrawl)
 	mux.HandleFunc("POST /crawls/{id}/replay", server.replayCrawl)

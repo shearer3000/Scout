@@ -30,6 +30,29 @@ type recordingEnqueuer struct {
 	calls  int
 }
 
+func TestFavicon(t *testing.T) {
+	handler := NewServer(job.NewStore(), &recordingEnqueuer{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
+		t.Run(method, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, httptest.NewRequest(method, "/favicon.svg", nil))
+
+			if response.Code != http.StatusOK {
+				t.Fatalf("status = %d, want %d", response.Code, http.StatusOK)
+			}
+			if got := response.Header().Get("Content-Type"); got != "image/svg+xml" {
+				t.Fatalf("Content-Type = %q, want image/svg+xml", got)
+			}
+			if method == http.MethodGet && !strings.Contains(response.Body.String(), `<svg xmlns="http://www.w3.org/2000/svg"`) {
+				t.Fatalf("response does not contain SVG: %s", response.Body.String())
+			}
+			if method == http.MethodHead && response.Body.Len() != 0 {
+				t.Fatal("HEAD response must not contain a body")
+			}
+		})
+	}
+}
+
 func (queue *recordingEnqueuer) Enqueue(id string, rawURL string, media bool, single bool) bool {
 	queue.id = id
 	queue.url = rawURL

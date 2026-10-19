@@ -14,6 +14,16 @@ import (
 	"scout/web/job"
 )
 
+func TestPageLinksFavicon(t *testing.T) {
+	var rendered bytes.Buffer
+	if err := Page(nil).Render(context.Background(), &rendered); err != nil {
+		t.Fatalf("render page: %v", err)
+	}
+	if !strings.Contains(rendered.String(), `<link rel="icon" type="image/svg+xml" href="/favicon.svg">`) {
+		t.Fatal("page does not link the SVG favicon")
+	}
+}
+
 func TestCrawlFormAcceptsMultipleAddresses(t *testing.T) {
 	var rendered bytes.Buffer
 	if err := Page(nil).Render(context.Background(), &rendered); err != nil {

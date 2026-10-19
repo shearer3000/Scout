@@ -2,6 +2,8 @@
 
 ## Typography
 
+The favicon is a plain ink (`#202020`) serif S on a transparent background, with no border. It requests Lora to echo the main logo, falling back to Georgia or the system serif font when Lora is unavailable. It is served from `/favicon.svg` and embedded in the web executable.
+
 - `type-content`: Geist, 14px (0.875rem), 20px line height. Domains, URLs, labels, buttons, inputs, placeholders, watermarks, and messages.
 - `type-meta`: DM Mono, 12px (0.75rem), 16px line height. Job IDs, timestamps, statuses, counts, response types, durations, sizes, keyboard chords, and the results table legend.
 - The body defaults to `type-content`. Apply `type-meta` to metadata rather than mixed-content containers.
@@ -34,4 +36,3 @@ The results filter uses borderless rounded buttons with a 4px gap (`gap-1`) and 
 The results section uses 40px top padding. Its heading sits above a compact `bg-lime-900/25` rounded panel, 75% wide on desktop and full-width on smaller screens. Inside the panel, crawl ID and status share the first row; URL and domain share a wrapping row beneath it, followed by completed crawl metrics in equal-width grid columns. Filters and the results table remain outside the panel.
 
 The results container uses symmetric 40px horizontal gutters on desktop and 24px on smaller screens. The full-width results table gives spare width to Address; metadata columns are content-sized and never wrap. Type has a 90px text area with ellipsis and a full-value tooltip. Metadata columns have 16px gaps, with 24px between Address and Status. Narrow screens use horizontal table scrolling.
-
