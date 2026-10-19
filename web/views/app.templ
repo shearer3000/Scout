@@ -55,6 +55,13 @@ templ Page(crawls []job.Crawl) {
 					font-size: 0.75rem;
 					line-height: 1rem;
 				}
+				.results-loading {
+					visibility: hidden;
+				}
+				.results-next-page.htmx-request .results-loading {
+					visibility: visible;
+					transition: visibility 0s linear 200ms;
+				}
 			</style>
 			<script>
 				function openCrawlModal() {
@@ -148,12 +155,6 @@ templ Page(crawls []job.Crawl) {
 					event.preventDefault();
 					row.click();
 				}
-				function filterAddresses(input) {
-					const query = input.value.trim().toLowerCase();
-					input.closest(".results-filter").querySelectorAll(".result-group").forEach((group) => {
-						group.hidden = !group.dataset.address.toLowerCase().includes(query) && !group.dataset.displayAddress.toLowerCase().includes(query);
-					});
-				}
 				function resetActiveCrawl() {
 					document.querySelectorAll('.activity-item[aria-current]').forEach((item) => item.removeAttribute("aria-current"));
 				}
@@ -161,6 +162,30 @@ templ Page(crawls []job.Crawl) {
 					if (event.target.closest("button, a")) return;
 					document.querySelector('[aria-label="Scout home"]').click();
 				}
+				function showResultPageError(source) {
+					if (!source?.matches(".results-next-page") || !source.isConnected || source.dataset.superseded) return;
+					source.querySelector(".results-loading").hidden = true;
+					source.querySelector(".results-load-error").hidden = false;
+				}
+				document.addEventListener("htmx:before:request", function (event) {
+					const source = event.detail.ctx.sourceElement;
+					if (source.matches('input[name="q"], input[name="view"]')) {
+						const pending = source.closest(".results-filter")?.querySelector(".results-next-page.htmx-request");
+						if (pending) pending.dataset.superseded = "true";
+					}
+					if (!source.matches(".results-next-page")) return;
+					delete source.dataset.superseded;
+					source.setAttribute("aria-busy", "true");
+					source.querySelector(".results-loading").hidden = false;
+					source.querySelector(".results-load-error").hidden = true;
+				});
+				document.addEventListener("htmx:error", function (event) {
+					showResultPageError(event.detail.ctx?.sourceElement);
+				});
+				document.addEventListener("htmx:finally:request", function (event) {
+					const source = event.detail.ctx.sourceElement;
+					if (source.matches(".results-next-page")) source.setAttribute("aria-busy", "false");
+				});
 				document.addEventListener("keydown", function (event) {
 					const modal = document.getElementById("crawl-modal");
 					if (event.ctrlKey && event.key.toLowerCase() === "k") {
@@ -174,6 +199,11 @@ templ Page(crawls []job.Crawl) {
 				document.addEventListener("htmx:after:request", function (event) {
 					const context = event.detail.ctx;
 					const source = context.sourceElement;
+					if (source.matches(".results-next-page") && !context.response.raw.ok) {
+						showResultPageError(source);
+						event.preventDefault();
+						return;
+					}
 					if (context.response.raw.ok && source.id === "crawl-form") {
 						closeCrawlModal();
 						source.reset();
@@ -346,8 +376,8 @@ templ CrawlRow(crawl job.Crawl) {
 	</div>
 }
 
-templ CrawlResults(crawl job.Crawl) {
-	<section aria-labelledby="results-heading" class="results-filter pt-12 [&:has(.filter-warnings:checked)_.result-group:not([data-warning=true])]:hidden">
+templ CrawlResults(crawl job.ResultsSummary) {
+	<section aria-labelledby="results-heading" class="results-filter pt-12">
 		<h1 id="results-heading" class="mb-3 font-display text-[26px] font-medium leading-[1.2]">Results</h1>
 		<div class="w-full min-w-0 rounded-lg bg-neutral-200/60 px-5 py-3 sm:px-6 lg:w-3/4">
 			<p class="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -358,53 +388,45 @@ templ CrawlResults(crawl job.Crawl) {
 						<svg class="size-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg>
 					</a>
 				</span>
-				<span class={ resultStatusClass(crawl) }>{ string(crawl.Status) }</span>
+				<span class={ resultStatusClass(crawl.Crawl) }>{ string(crawl.Status) }</span>
 			</p>
-			if crawl.Status == job.StatusCompleted && crawl.Result != nil {
+			if crawl.Status == job.StatusCompleted && crawl.HasResult {
 				<dl class="mt-4 grid grid-cols-2 gap-y-3 sm:grid-cols-4">
-					@Metric("Checked", strconv.Itoa(len(crawl.Result.Links)), false)
-					@Metric("Warnings", strconv.Itoa(len(crawl.Result.Warnings())), true)
-					@Metric("Duration", formatDuration(crawl.Result.Duration), false)
-					@Metric("4xx / 5xx", errorCount(crawl), true)
+					@Metric("Checked", strconv.Itoa(crawl.Checked), false)
+					@Metric("Warnings", strconv.Itoa(crawl.Warnings), true)
+					@Metric("Duration", formatDuration(crawl.Duration), false)
+					@Metric("4xx / 5xx", fmt.Sprintf("%d / %d", crawl.FourXX, crawl.FiveXX), true)
 				</dl>
 			}
 		</div>
 		if crawl.Status == job.StatusQueued || crawl.Status == job.StatusRunning {
 			<div class="py-8" hx-get={ "/crawls/" + url.PathEscape(crawl.ID) + "/results" } hx-trigger="every 1s" hx-target="#results" hx-swap="innerHTML">
 				<div class="mb-3 flex justify-between type-meta"><span>Crawling</span><span class="text-ink/50">{ strconv.Itoa(crawl.Progress.Checked) } checked</span></div>
-				<div class="h-1 overflow-hidden rounded-full bg-white/15"><div class="h-full rounded-full bg-action transition-all" style={ "width:" + progressPercent(crawl) + "%" }></div></div>
+				<div class="h-1 overflow-hidden rounded-full bg-white/15"><div class="h-full rounded-full bg-action transition-all" style={ "width:" + progressPercent(crawl.Crawl) + "%" }></div></div>
 			</div>
 		}
 		if crawl.Status == job.StatusFailed {
 			<p class="mt-8 rounded-md bg-danger/15 p-4 type-content text-danger">{ crawl.Error }</p>
 		}
-		if crawl.Status == job.StatusCompleted && crawl.Result != nil {
+		if crawl.Status == job.StatusCompleted && crawl.HasResult {
 			@CrawlSummary(crawl)
-			@ResultTable(crawl.ID, crawl.Result.Links)
+			<div id="result-list" hx-get={ resultRowsURL(crawl.ID, defaultResultView(crawl), "", 1) } hx-trigger="load" hx-swap="innerHTML" hx-sync="closest .results-filter:replace"></div>
 		}
 	</section>
 }
 
-templ CrawlSummary(crawl job.Crawl) {
-	<div class="mt-5">
+templ CrawlSummary(crawl job.ResultsSummary) {
+	<div class="mt-5" hx-target:inherited="#result-list" hx-swap:inherited="innerHTML" hx-include:inherited="closest .results-filter" hx-sync:inherited="closest .results-filter:replace">
 		<div class="flex flex-col gap-3 sm:flex-row sm:items-center">
 			<fieldset class="flex items-center gap-1" aria-label="Filter results">
-				if len(crawl.Result.Warnings()) == 0 {
-					<input id={ "filter-all-" + crawl.ID } name={ "result-filter-" + crawl.ID } type="radio" checked class="filter-all result-filter peer/all sr-only"/>
-				} else {
-					<input id={ "filter-all-" + crawl.ID } name={ "result-filter-" + crawl.ID } type="radio" class="filter-all result-filter peer/all sr-only"/>
-				}
+				<input id={ "filter-all-" + crawl.ID } name="view" value="all" type="radio" checked?={ crawl.Warnings == 0 } hx-get={ resultRowsPath(crawl.ID) } hx-trigger="change" class="filter-all result-filter peer/all sr-only"/>
 				<label for={ "filter-all-" + crawl.ID } class="cursor-pointer rounded-md px-3 py-1.5 type-content font-medium text-[#777] peer-not-checked/all:hover:bg-[#f0f0f0] peer-checked/all:bg-[#f0f0f0] peer-checked/all:text-ink peer-focus-visible/all:outline-2 peer-focus-visible/all:outline-offset-2 peer-focus-visible/all:outline-[#555]">All</label>
-				if len(crawl.Result.Warnings()) > 0 {
-					<input id={ "filter-warnings-" + crawl.ID } name={ "result-filter-" + crawl.ID } type="radio" checked class="filter-warnings result-filter peer/warnings sr-only"/>
-				} else {
-					<input id={ "filter-warnings-" + crawl.ID } name={ "result-filter-" + crawl.ID } type="radio" class="filter-warnings result-filter peer/warnings sr-only"/>
-				}
+				<input id={ "filter-warnings-" + crawl.ID } name="view" value="warnings" type="radio" checked?={ crawl.Warnings > 0 } hx-get={ resultRowsPath(crawl.ID) } hx-trigger="change" class="filter-warnings result-filter peer/warnings sr-only"/>
 				<label for={ "filter-warnings-" + crawl.ID } class="cursor-pointer rounded-md px-3 py-1.5 type-content font-medium text-[#777] peer-not-checked/warnings:hover:bg-[#f0f0f0] peer-checked/warnings:bg-amber-400 peer-checked/warnings:text-black peer-focus-visible/warnings:outline-2 peer-focus-visible/warnings:outline-offset-2 peer-focus-visible/warnings:outline-[#555]">Warnings only</label>
 			</fieldset>
 			<div class="relative w-full sm:w-64">
 				<svg class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink/40" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
-				<input type="search" aria-label="Filter addresses" placeholder="filter addresses" autocomplete="off" oninput="filterAddresses(this)" class="min-h-[35px] w-full rounded-md bg-white py-1.5 pl-9 pr-3 type-content text-ink shadow-sm ring-1 ring-inset ring-ink/15 outline-none placeholder:text-ink/40 focus:ring-2 focus:ring-inset focus:ring-action"/>
+				<input type="search" aria-label="Filter addresses" placeholder="filter addresses" name="q" autocomplete="off" hx-get={ resultRowsPath(crawl.ID) } hx-trigger="input changed delay:300ms, search" class="min-h-[35px] w-full rounded-md bg-white py-1.5 pl-9 pr-3 type-content text-ink shadow-sm ring-1 ring-inset ring-ink/15 outline-none placeholder:text-ink/40 focus:ring-2 focus:ring-inset focus:ring-action"/>
 			</div>
 		</div>
 	</div>
@@ -414,11 +436,18 @@ templ Metric(label string, value string, warning bool) {
 	<div class="py-1 not-first:border-l not-first:border-line not-first:pl-5 sm:px-5 sm:first:pl-0"><dt class="type-content text-ink/40">{ label }</dt><dd class={ metricValueClass(warning) }>{ value }</dd></div>
 }
 
-templ ResultTable(crawlID string, links []crawler.LinkResult) {
+templ ResultTable(crawlID string, results job.ResultsPage, view string, query string) {
 	<div class="overflow-x-auto pt-5">
 		<table class="w-full min-w-[42rem] border-collapse text-left type-content [&_.result-row_td]:py-3">
 			<thead class="border-b border-[#dedede]"><tr class="type-meta text-ink/40"><th class="pb-3 pr-6 font-normal">Address</th><th class="w-px whitespace-nowrap pb-3 pr-4 font-normal">Status</th><th class="w-px whitespace-nowrap pb-3 pr-4 font-normal">Type</th><th class="w-px whitespace-nowrap pb-3 pr-4 text-right font-normal">Time</th><th class="w-px whitespace-nowrap pb-3 text-right font-normal">Size</th></tr></thead>
-			for index, link := range links {
+			@ResultRows(crawlID, results, view, query, 1)
+		</table>
+	</div>
+}
+
+templ ResultRows(crawlID string, results job.ResultsPage, view string, query string, page int) {
+			for _, result := range results.Rows {
+				{{ index, link := result.Index, result.Link }}
 				<tbody class="result-group" data-warning={ strconv.FormatBool(isWarningResult(link)) } data-address={ link.URL } data-display-address={ crawler.DisplayURL(link.URL) }>
 					if len(link.Backlinks) > 0 {
 						<tr
@@ -444,8 +473,20 @@ templ ResultTable(crawlID string, links []crawler.LinkResult) {
 					}
 				</tbody>
 			}
-		</table>
-	</div>
+			if results.HasMore {
+				<tbody class="results-next-page" aria-busy="false" hx-get={ resultRowsURL(crawlID, view, query, page + 1) } hx-trigger="intersect once, retry" hx-target="this" hx-swap="outerHTML" hx-sync="closest .results-filter:replace">
+					<tr><td colspan="5" class="py-4 text-center type-meta text-ink/50">
+						<div class="results-loading" role="status">
+							<span aria-hidden="true" class="mr-2 inline-block size-3 animate-spin rounded-full border-2 border-ink/20 border-t-ink/60 align-middle motion-reduce:animate-none"></span>
+							Loading more results...
+						</div>
+						<div class="results-load-error" role="alert" hidden>
+							Couldn't load more results.
+							<button type="button" class="ml-2 rounded px-2 py-1 text-ink underline hover:bg-neutral-200 focus-visible:ring-2 focus-visible:ring-ink/25" onclick="this.closest('.results-next-page').dispatchEvent(new Event('retry'))">Retry</button>
+						</div>
+					</td></tr>
+				</tbody>
+			}
 }
 
 templ ResultCells(link crawler.LinkResult, expandable bool) {
@@ -619,7 +660,18 @@ func isWarningResult(link crawler.LinkResult) bool {
 	return link.HasWarning()
 }
 
-func errorCount(crawl job.Crawl) string {
-	summary := crawl.Result.StatusSummary()
-	return fmt.Sprintf("%d / %d", summary.FourXX, summary.FiveXX)
+func resultRowsPath(crawlID string) string {
+	return "/crawls/" + url.PathEscape(crawlID) + "/results/rows"
+}
+
+func resultRowsURL(crawlID, view, query string, page int) string {
+	values := url.Values{"view": {view}, "q": {query}, "page": {strconv.Itoa(page)}}
+	return resultRowsPath(crawlID) + "?" + values.Encode()
+}
+
+func defaultResultView(crawl job.ResultsSummary) string {
+	if crawl.Warnings > 0 {
+		return "warnings"
+	}
+	return "all"
 }

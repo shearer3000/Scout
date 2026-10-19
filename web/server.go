@@ -31,6 +31,9 @@ type Server struct {
 
 const sessionCookieName = "scout_session"
 
+// Set to 0 to disable simulated latency between result batches.
+var resultsDelay = 0 * time.Millisecond
+
 //go:embed favicon.svg
 var assets embed.FS
 
@@ -53,6 +56,7 @@ func NewServer(jobs *job.Store, runner enqueuer, logger *slog.Logger, options ..
 	mux.HandleFunc("DELETE /crawls", server.clearCrawls)
 	mux.HandleFunc("GET /crawls/{id}", server.getCrawl)
 	mux.HandleFunc("GET /crawls/{id}/results", server.getCrawlResults)
+	mux.HandleFunc("GET /crawls/{id}/results/rows", server.getResultRows)
 	mux.HandleFunc("GET /crawls/{id}/results/{index}/backlinks", server.getBacklinks)
 	return server.withSession(mux)
 }
@@ -182,12 +186,49 @@ func (server *Server) getCrawl(w http.ResponseWriter, r *http.Request) {
 }
 
 func (server *Server) getCrawlResults(w http.ResponseWriter, r *http.Request) {
-	crawl, exists := server.jobs.GetFor(sessionID(r), r.PathValue("id"))
+	crawl, exists := server.jobs.SummaryFor(sessionID(r), r.PathValue("id"))
 	if !exists {
 		http.NotFound(w, r)
 		return
 	}
 	server.render(w, r, http.StatusOK, views.CrawlResults(crawl))
+}
+
+func (server *Server) getResultRows(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	view := query.Get("view")
+	if view != "all" && view != "warnings" {
+		http.Error(w, "Invalid results view", http.StatusBadRequest)
+		return
+	}
+	page := 1
+	if query.Has("page") {
+		var err error
+		page, err = strconv.Atoi(query.Get("page"))
+		if err != nil || page < 1 || page > int(^uint(0)>>1)/job.ResultsPageSize {
+			http.Error(w, "Invalid results page", http.StatusBadRequest)
+			return
+		}
+	}
+	results, exists := server.jobs.ResultsFor(sessionID(r), r.PathValue("id"), view == "warnings", query.Get("q"), page)
+	if !exists {
+		http.NotFound(w, r)
+		return
+	}
+	if page > 1 && resultsDelay > 0 {
+		timer := time.NewTimer(resultsDelay)
+		defer timer.Stop()
+		select {
+		case <-r.Context().Done():
+			return
+		case <-timer.C:
+		}
+	}
+	if page == 1 {
+		server.render(w, r, http.StatusOK, views.ResultTable(r.PathValue("id"), results, view, query.Get("q")))
+	} else {
+		server.render(w, r, http.StatusOK, views.ResultRows(r.PathValue("id"), results, view, query.Get("q"), page))
+	}
 }
 
 func (server *Server) getBacklinks(w http.ResponseWriter, r *http.Request) {

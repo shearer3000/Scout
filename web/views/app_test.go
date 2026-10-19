@@ -192,11 +192,11 @@ func TestResultsUseCompactColumnsAndPageGutters(t *testing.T) {
 	}
 
 	var rendered bytes.Buffer
-	if err := ResultTable("crawl-1", []crawler.LinkResult{{
+	if err := ResultTable("crawl-1", testResultsPage([]crawler.LinkResult{{
 		URL: "https://example.com/page", Err: errors.New("request failed"),
 		ResponseType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 		ResponseTime: 123456 * time.Millisecond, ResponseSize: 123456789,
-	}}).Render(context.Background(), &rendered); err != nil {
+	}}), "all", "").Render(context.Background(), &rendered); err != nil {
 		t.Fatalf("render results: %v", err)
 	}
 	for _, want := range []string{
@@ -279,7 +279,7 @@ func TestTypographyRolesAcrossViews(t *testing.T) {
 		}},
 		{"empty", EmptyState(), []string{`type-content text-ink/45">No activity yet.</p>`}},
 		{"history", CrawlRow(crawl), []string{`truncate type-content font-medium">example.com</span>`, `gap-y-1 type-meta text-ink/40`}},
-		{"completed", CrawlResults(crawl), []string{
+		{"completed", CrawlResults(job.Summarize(crawl)), []string{
 			`rounded-lg bg-neutral-200/60`,
 			`text-black bg-success">completed</span>`,
 			`type-meta text-ink/60" title=`,
@@ -287,12 +287,12 @@ func TestTypographyRolesAcrossViews(t *testing.T) {
 			`break-all type-content font-medium">example.com</span>`,
 			`<dt class="type-content text-ink/40">Checked</dt>`,
 			`<dd class="mt-1 type-meta font-medium">1</dd>`,
-			`<tr class="type-meta text-ink/40">`,
-			`type-meta text-ink/50"><span class="block w-[90px] truncate" title="text/html">text/html</span></td>`,
+			`id="result-list"`,
+			`hx-trigger="load"`,
 			`pl-9 pr-3 type-content text-ink`,
 		}},
-		{"running", CrawlResults(running), []string{`justify-between type-meta"><span>Crawling</span>`}},
-		{"failed", CrawlResults(failed), []string{`type-content text-danger">Unable to crawl.</p>`}},
+		{"running", CrawlResults(job.Summarize(running)), []string{`justify-between type-meta"><span>Crawling</span>`}},
+		{"failed", CrawlResults(job.Summarize(failed)), []string{`type-content text-danger">Unable to crawl.</p>`}},
 		{"backlinks", BacklinksRow(0, []string{"https://example.com/"}), []string{
 			`type-content text-ink/40">Backlinks</p>`, `truncate type-content text-ink/65">https://example.com/</span>`,
 		}},
@@ -329,7 +329,7 @@ func TestCrawlResultsPanelLayout(t *testing.T) {
 		Status: job.StatusCompleted, Result: &crawler.CrawlResult{},
 	}
 	var rendered bytes.Buffer
-	if err := CrawlResults(crawl).Render(context.Background(), &rendered); err != nil {
+	if err := CrawlResults(job.Summarize(crawl)).Render(context.Background(), &rendered); err != nil {
 		t.Fatalf("render results: %v", err)
 	}
 
@@ -352,7 +352,7 @@ func TestCrawlResultsPanelLayout(t *testing.T) {
 		`>Warnings</dt>`,
 		`>Duration</dt>`,
 		`>4xx / 5xx</dt>`,
-		`</dl></div><div class="mt-5">`,
+		`</dl></div><div class="mt-5"`,
 		`aria-label="Filter results"`,
 	} {
 		offset := previous + 1
@@ -525,7 +525,7 @@ func TestIsWarningResult(t *testing.T) {
 	}
 }
 
-func TestCrawlResultsRendersClientSideWarningFilter(t *testing.T) {
+func TestCrawlResultsLoadsWarningsFirst(t *testing.T) {
 	result := crawler.CrawlResult{Links: []crawler.LinkResult{
 		{URL: "https://example.com/ok", StatusCode: 200},
 		{URL: "https://example.com/missing", StatusCode: 404},
@@ -538,17 +538,16 @@ func TestCrawlResultsRendersClientSideWarningFilter(t *testing.T) {
 	}
 
 	var output bytes.Buffer
-	if err := CrawlResults(crawl).Render(context.Background(), &output); err != nil {
+	if err := CrawlResults(job.Summarize(crawl)).Render(context.Background(), &output); err != nil {
 		t.Fatalf("Render() error = %v", err)
 	}
 
 	html := output.String()
 	for _, want := range []string{
-		`id="filter-all-123e4567-e89b-12d3-a456-426614174000" name="result-filter-123e4567-e89b-12d3-a456-426614174000" type="radio"`,
-		`id="filter-warnings-123e4567-e89b-12d3-a456-426614174000" name="result-filter-123e4567-e89b-12d3-a456-426614174000" type="radio" checked`,
-		`data-warning="false"`,
-		`data-warning="true"`,
-		`[&:has(.filter-warnings:checked)_.result-group:not([data-warning=true])]:hidden`,
+		`id="filter-all-123e4567-e89b-12d3-a456-426614174000" name="view" value="all" type="radio"`,
+		`id="filter-warnings-123e4567-e89b-12d3-a456-426614174000" name="view" value="warnings" type="radio" checked`,
+		`/results/rows?page=1&amp;q=&amp;view=warnings`,
+		`hx-sync:inherited="closest .results-filter:replace"`,
 		`<fieldset class="flex items-center gap-1" aria-label="Filter results">`,
 		`peer-not-checked/all:hover:bg-[#f0f0f0] peer-checked/all:bg-[#f0f0f0] peer-checked/all:text-ink`,
 		`peer-not-checked/warnings:hover:bg-[#f0f0f0] peer-checked/warnings:bg-amber-400 peer-checked/warnings:text-black`,
@@ -559,8 +558,11 @@ func TestCrawlResultsRendersClientSideWarningFilter(t *testing.T) {
 			t.Errorf("rendered results do not contain %q", want)
 		}
 	}
-	if strings.Contains(html, `id="filter-all-123e4567-e89b-12d3-a456-426614174000" name="result-filter-123e4567-e89b-12d3-a456-426614174000" type="radio" checked`) {
+	if strings.Contains(html, `value="all" type="radio" checked`) {
 		t.Error("rendered warning results select the All filter")
+	}
+	if strings.Contains(html, `class="result-group"`) || strings.Contains(html, "https://example.com/missing") {
+		t.Error("summary response includes result rows before the initial page request")
 	}
 }
 
@@ -576,15 +578,15 @@ func TestCrawlResultsDefaultsToAllFilterWithoutWarnings(t *testing.T) {
 	}
 
 	var output bytes.Buffer
-	if err := CrawlResults(crawl).Render(context.Background(), &output); err != nil {
+	if err := CrawlResults(job.Summarize(crawl)).Render(context.Background(), &output); err != nil {
 		t.Fatalf("Render() error = %v", err)
 	}
 
 	html := output.String()
-	if !strings.Contains(html, `id="filter-all-123e4567-e89b-12d3-a456-426614174000" name="result-filter-123e4567-e89b-12d3-a456-426614174000" type="radio" checked`) {
+	if !strings.Contains(html, `value="all" type="radio" checked`) {
 		t.Error("rendered clean results do not select the All filter")
 	}
-	if strings.Contains(html, `id="filter-warnings-123e4567-e89b-12d3-a456-426614174000" name="result-filter-123e4567-e89b-12d3-a456-426614174000" type="radio" checked`) {
+	if strings.Contains(html, `value="warnings" type="radio" checked`) {
 		t.Error("rendered clean results select the Warnings only filter")
 	}
 }
@@ -595,12 +597,12 @@ func TestCrawlResultsUsesCrawlSpecificFilterIdentity(t *testing.T) {
 	for _, crawlID := range []string{"crawl-clean", "crawl-warning"} {
 		var output bytes.Buffer
 		crawl := job.Crawl{ID: crawlID, URL: "https://example.com/", Status: job.StatusCompleted, Result: &result}
-		if err := CrawlResults(crawl).Render(context.Background(), &output); err != nil {
+		if err := CrawlResults(job.Summarize(crawl)).Render(context.Background(), &output); err != nil {
 			t.Fatalf("Render() error = %v", err)
 		}
 
 		html := output.String()
-		for _, want := range []string{`id="filter-all-` + crawlID + `"`, `id="filter-warnings-` + crawlID + `"`, `name="result-filter-` + crawlID + `"`} {
+		for _, want := range []string{`id="filter-all-` + crawlID + `"`, `id="filter-warnings-` + crawlID + `"`, `name="view"`} {
 			if !strings.Contains(html, want) {
 				t.Errorf("rendered crawl %q does not contain %q", crawlID, want)
 			}
@@ -608,7 +610,7 @@ func TestCrawlResultsUsesCrawlSpecificFilterIdentity(t *testing.T) {
 	}
 }
 
-func TestCrawlResultsRendersClientSideAddressFilter(t *testing.T) {
+func TestCrawlResultsRendersServerSideAddressFilter(t *testing.T) {
 	result := crawler.CrawlResult{Links: []crawler.LinkResult{
 		{URL: "https://example.com/products/widget", StatusCode: 200},
 	}}
@@ -620,15 +622,18 @@ func TestCrawlResultsRendersClientSideAddressFilter(t *testing.T) {
 	}
 
 	var output bytes.Buffer
-	if err := CrawlResults(crawl).Render(context.Background(), &output); err != nil {
+	if err := CrawlResults(job.Summarize(crawl)).Render(context.Background(), &output); err != nil {
 		t.Fatalf("Render() error = %v", err)
 	}
 
 	html := output.String()
 	for _, want := range []string{
 		`type="search" aria-label="Filter addresses" placeholder="filter addresses"`,
-		`oninput="filterAddresses(this)"`,
-		`data-address="https://example.com/products/widget"`,
+		`name="q"`,
+		`hx-get="/crawls/123e4567-e89b-12d3-a456-426614174000/results/rows"`,
+		`hx-trigger="input changed delay:300ms, search"`,
+		`hx-include:inherited="closest .results-filter"`,
+		`hx-target:inherited="#result-list"`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("rendered results do not contain %q", want)
@@ -649,8 +654,11 @@ func TestCrawlResultsHighlightsWarningValues(t *testing.T) {
 	}
 
 	var output bytes.Buffer
-	if err := CrawlResults(crawl).Render(context.Background(), &output); err != nil {
+	if err := CrawlResults(job.Summarize(crawl)).Render(context.Background(), &output); err != nil {
 		t.Fatalf("Render() error = %v", err)
+	}
+	if err := ResultTable(crawl.ID, testResultsPage(result.Links), "all", "").Render(context.Background(), &output); err != nil {
+		t.Fatal(err)
 	}
 
 	html := output.String()
@@ -691,7 +699,7 @@ func TestCrawlResultsHighlightsNonSuccessStatuses(t *testing.T) {
 	}
 
 	var output bytes.Buffer
-	if err := CrawlResults(crawl).Render(context.Background(), &output); err != nil {
+	if err := ResultTable(crawl.ID, testResultsPage(result.Links), "all", "").Render(context.Background(), &output); err != nil {
 		t.Fatalf("Render() error = %v", err)
 	}
 
@@ -750,7 +758,7 @@ func TestCrawlResultsLazilyRendersBacklinkDisclosure(t *testing.T) {
 	}
 
 	var output bytes.Buffer
-	if err := CrawlResults(crawl).Render(context.Background(), &output); err != nil {
+	if err := ResultTable(crawl.ID, testResultsPage(result.Links), "all", "").Render(context.Background(), &output); err != nil {
 		t.Fatalf("Render() error = %v", err)
 	}
 
@@ -784,7 +792,7 @@ func TestURLPresentationPreservesEncodedTargets(t *testing.T) {
 	rawURL := "https://www.buddlefindlay.com/%E4%B8%AD%E6%96%87/#%E5%B7%A5%E4%BD%9C%E4%BA%AE%E7%82%B9"
 	displayURL := "https://www.buddlefindlay.com/\u4e2d\u6587/#\u5de5\u4f5c\u4eae\u70b9"
 	var output bytes.Buffer
-	if err := ResultTable("crawl", []crawler.LinkResult{{URL: rawURL}}).Render(context.Background(), &output); err != nil {
+	if err := ResultTable("crawl", testResultsPage([]crawler.LinkResult{{URL: rawURL}}), "all", "").Render(context.Background(), &output); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
@@ -811,9 +819,17 @@ func TestURLPresentationPreservesEncodedTargets(t *testing.T) {
 	if err := Page(nil).Render(context.Background(), &output); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(output.String(), "!group.dataset.address.toLowerCase().includes(query) && !group.dataset.displayAddress.toLowerCase().includes(query)") {
-		t.Error("address filter does not search both encoded and readable URLs")
+	if strings.Contains(output.String(), "function filterAddresses") {
+		t.Error("page still includes the client-side-only address filter")
 	}
+}
+
+func testResultsPage(links []crawler.LinkResult) job.ResultsPage {
+	page := job.ResultsPage{}
+	for index, link := range links {
+		page.Rows = append(page.Rows, job.IndexedResult{Index: index, Link: link})
+	}
+	return page
 }
 
 func TestBacklinksRowRendersBacklinkList(t *testing.T) {
