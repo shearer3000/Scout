@@ -31,6 +31,73 @@ test.afterEach(async ({ page }) => {
   expect(await page.evaluate(() => window.testPageErrors)).toEqual([]);
 });
 
+test("quick crawl receives focus on load and when returning home", async ({ page }) => {
+  const input = page.locator("#quick-crawl-form input[name=url]");
+  await expect(input).toBeFocused();
+  await activity(page, "b").click();
+  await expect(page.locator("#results")).toContainText("b.example");
+  await page.getByRole("heading", { name: "Recent", exact: true }).click();
+  await expect(input).toBeFocused();
+  await page.keyboard.type("example.com");
+  await expect(input).toHaveValue("example.com");
+});
+
+test("clearing history returns focus to quick crawl", async ({ page }) => {
+  await activity(page, "b").click();
+  await expect(page.locator("#results")).toContainText("b.example");
+  await page.getByRole("button", { name: "Clear history", exact: true }).click();
+  const input = page.locator("#quick-crawl-form input[name=url]");
+  await expect(input).toBeFocused();
+  await page.keyboard.type("example.org");
+  await expect(input).toHaveValue("example.org");
+});
+
+test("modal focus survives polling and returns to quick crawl on close", async ({ page }) => {
+  const input = page.locator("#quick-crawl-form input[name=url]");
+  await input.fill("example.com");
+  await page.keyboard.press("Control+k");
+  await expect(page.locator("#url")).toBeFocused();
+  await page.locator("#url").fill("example.org");
+  await page.waitForResponse((response) => /-running$/.test(new URL(response.url()).pathname));
+  await expect(page.locator("#url")).toBeFocused();
+  await expect(page.locator("#url")).toHaveValue("example.org");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#crawl-modal")).toBeHidden();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("example.com");
+  await page.getByRole("button", { name: /^New crawl/ }).click();
+  await expect(page.locator("#url")).toBeFocused();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.locator("#crawl-modal")).toBeHidden();
+  await expect(page.getByRole("button", { name: /^New crawl/ })).toBeFocused();
+});
+
+test("quick crawl appearing behind an open modal does not steal focus", async ({ page }) => {
+  const received = deferred();
+  const release = deferred();
+  await page.route("**/crawls", async (route) => {
+    const response = await route.fetch();
+    received.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  await activity(page, "b").click();
+  await expect(page.locator("#results")).toContainText("b.example");
+  await page.getByRole("button", { name: "Clear history", exact: true }).click();
+  await received.promise;
+  await page.getByRole("button", { name: /^New crawl/ }).click();
+  await expect(page.locator("#url")).toBeFocused();
+  await page.locator("#url").fill("example.net");
+  release.resolve();
+  await page.waitForFunction(() => window.testFinishedRequests.includes("/crawls"));
+  await expect(page.locator("#quick-crawl-form")).toBeVisible();
+  await expect(page.locator("#crawl-modal")).toBeVisible();
+  await expect(page.locator("#url")).toBeFocused();
+  await expect(page.locator("#url")).toHaveValue("example.net");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#crawl-modal")).toBeHidden();
+});
+
 for (const status of [404, 429, 503]) {
   test(`HTTP ${status} preserves results and activity`, async ({ page }) => {
     await activity(page, "a").click();

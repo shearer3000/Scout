@@ -15,4 +15,5 @@ The fixture is skipped during ordinary Go test runs.
 
 Tests exercise unsuccessful responses, reordered navigation/polling, clearing
 history during requests, backlink retries and keyboard behaviour, filtering
-during pagination, and partial batch submissions.
+during pagination, partial batch submissions, and quick-crawl autofocus without
+interfering with modal focus or its keyboard shortcuts.

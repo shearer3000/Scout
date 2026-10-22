@@ -124,6 +124,7 @@ func TestPageRendersQuickCrawlAsDefaultView(t *testing.T) {
 			`bg-beta`,
 			`id="quick-crawl-form" hx-post="/crawls/batch"`,
 			`name="url" type="text"`,
+			`list="recent-urls" autofocus required`,
 			`placeholder="quick crawl..."`,
 			`name="media" type="checkbox" hidden`,
 			`href="/" onclick="resetActiveCrawl()" class="inline-flex items-center gap-2.5" aria-label="Scout home"><span class="font-display text-[26px] font-medium leading-[1.2]">scout</span>`,
