@@ -394,8 +394,8 @@ templ FormError(message string) {
 }
 
 templ CrawlRow(crawl job.Crawl) {
-	<div id={ "crawl-" + crawl.ID } data-crawl-id={ crawl.ID } class="relative" { pollingAttributes(crawl)... }>
-		<button type="button" id={ "select-" + crawl.ID } data-crawl-id={ crawl.ID } hx-sync="#results:replace" class="activity-item block w-full rounded-[5px] border border-transparent bg-transparent px-[11px] py-3 text-left transition-colors duration-150 hover:bg-[#f0f0f0] aria-[current=true]:bg-[#f0f0f0] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25" hx-get={ "/crawls/" + url.PathEscape(crawl.ID) + "/results" } hx-target="#results" hx-swap="innerHTML">
+	<div id={ "crawl-" + crawl.ID } data-crawl-id={ crawl.ID } class="group relative" { pollingAttributes(crawl)... }>
+		<button type="button" id={ "select-" + crawl.ID } data-crawl-id={ crawl.ID } hx-sync="#results:replace" class="activity-item block w-full rounded-[5px] border border-transparent bg-transparent px-[11px] py-3 text-left transition-colors duration-150 hover:bg-neutral-100 group-hover:bg-neutral-100 aria-[current=true]:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25" hx-get={ "/crawls/" + url.PathEscape(crawl.ID) + "/results" } hx-target="#results" hx-swap="innerHTML">
 			<span class="flex items-center justify-between gap-3">
 				<span class="min-w-0 truncate type-content font-medium">{ displayHost(crawl.URL) }</span>
 				<span class="flex h-5 w-6 shrink-0 items-center justify-center">
@@ -479,9 +479,9 @@ templ CrawlSummary(crawl job.ResultsSummary) {
 		<div class="flex flex-col gap-3 sm:flex-row sm:items-center">
 			<fieldset class="flex items-center gap-1" aria-label="Filter results">
 				<input id={ "filter-all-" + crawl.ID } name="view" value="all" type="radio" checked?={ crawl.Warnings == 0 } hx-get={ resultRowsPath(crawl.ID) } hx-trigger="change" class="filter-all result-filter peer/all sr-only"/>
-				<label for={ "filter-all-" + crawl.ID } class="cursor-pointer rounded-md px-3 py-1.5 type-content font-medium text-[#777] peer-not-checked/all:hover:bg-[#f0f0f0] peer-checked/all:bg-[#f0f0f0] peer-checked/all:text-ink peer-focus-visible/all:outline-2 peer-focus-visible/all:outline-offset-2 peer-focus-visible/all:outline-[#555]">All</label>
+				<label for={ "filter-all-" + crawl.ID } class="cursor-pointer rounded-md px-3 py-1.5 type-content font-medium text-[#777] peer-not-checked/all:hover:bg-neutral-100 peer-checked/all:bg-neutral-100 peer-checked/all:text-ink peer-focus-visible/all:outline-2 peer-focus-visible/all:outline-offset-2 peer-focus-visible/all:outline-[#555]">All</label>
 				<input id={ "filter-warnings-" + crawl.ID } name="view" value="warnings" type="radio" checked?={ crawl.Warnings > 0 } hx-get={ resultRowsPath(crawl.ID) } hx-trigger="change" class="filter-warnings result-filter peer/warnings sr-only"/>
-				<label for={ "filter-warnings-" + crawl.ID } class="cursor-pointer rounded-md px-3 py-1.5 type-content font-medium text-[#777] peer-not-checked/warnings:hover:bg-[#f0f0f0] peer-checked/warnings:bg-amber-400 peer-checked/warnings:text-black peer-focus-visible/warnings:outline-2 peer-focus-visible/warnings:outline-offset-2 peer-focus-visible/warnings:outline-[#555]">Warnings only</label>
+				<label for={ "filter-warnings-" + crawl.ID } class="cursor-pointer rounded-md px-3 py-1.5 type-content font-medium text-[#777] peer-not-checked/warnings:hover:bg-neutral-100 peer-checked/warnings:bg-amber-400 peer-checked/warnings:text-black peer-focus-visible/warnings:outline-2 peer-focus-visible/warnings:outline-offset-2 peer-focus-visible/warnings:outline-[#555]">Warnings only</label>
 			</fieldset>
 			<div class="relative w-full sm:w-64">
 				<svg class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink/40" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>

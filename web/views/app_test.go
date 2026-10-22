@@ -499,15 +499,15 @@ func TestCrawlRowRendersLifecycleControls(t *testing.T) {
 						t.Errorf("completed crawl replay control does not contain %q: %s", want, body)
 					}
 				}
-				active := status == job.StatusQueued || status == job.StatusRunning
-				if hasStop := strings.Contains(body, `aria-label="Stop crawl"`); hasStop != active {
-					t.Fatalf("status %q stop control = %t, want %t", status, hasStop, active)
-				}
-				if active {
-					for _, want := range []string{`hx-post="/crawls/crawl-1/cancel"`, `hx-target="#crawl-crawl-1"`, `hx-swap="outerHTML"`, `hx-disable="this"`, `class="pr-8"`} {
-						if !strings.Contains(body, want) {
-							t.Errorf("active crawl stop control does not contain %q: %s", want, body)
-						}
+			}
+			active := status == job.StatusQueued || status == job.StatusRunning
+			if hasStop := strings.Contains(body, `aria-label="Stop crawl"`); hasStop != active {
+				t.Fatalf("status %q stop control = %t, want %t", status, hasStop, active)
+			}
+			if active {
+				for _, want := range []string{`class="group relative"`, `group-hover:bg-neutral-100`, `bg-stone-200`, `hx-post="/crawls/crawl-1/cancel"`, `hx-target="#crawl-crawl-1"`, `hx-swap="outerHTML"`, `hx-disable="this"`, `class="pr-8"`} {
+					if !strings.Contains(body, want) {
+						t.Errorf("active crawl stop control does not contain %q: %s", want, body)
 					}
 				}
 			}
@@ -564,8 +564,8 @@ func TestCrawlResultsLoadsWarningsFirst(t *testing.T) {
 		`/results/rows?page=1&amp;q=&amp;view=warnings`,
 		`hx-sync:inherited="closest .results-filter:replace"`,
 		`<fieldset class="flex items-center gap-1" aria-label="Filter results">`,
-		`peer-not-checked/all:hover:bg-[#f0f0f0] peer-checked/all:bg-[#f0f0f0] peer-checked/all:text-ink`,
-		`peer-not-checked/warnings:hover:bg-[#f0f0f0] peer-checked/warnings:bg-amber-400 peer-checked/warnings:text-black`,
+		`peer-not-checked/all:hover:bg-neutral-100 peer-checked/all:bg-neutral-100 peer-checked/all:text-ink`,
+		`peer-not-checked/warnings:hover:bg-neutral-100 peer-checked/warnings:bg-amber-400 peer-checked/warnings:text-black`,
 		`peer-focus-visible/all:outline-2`,
 		`peer-focus-visible/warnings:outline-2`,
 	} {

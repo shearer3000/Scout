@@ -400,7 +400,7 @@ func CrawlRow(crawl job.Crawl) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "\" class=\"relative\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "\" class=\"group relative\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -434,14 +434,14 @@ func CrawlRow(crawl job.Crawl) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "\" hx-sync=\"#results:replace\" class=\"activity-item block w-full rounded-[5px] border border-transparent bg-transparent px-[11px] py-3 text-left transition-colors duration-150 hover:bg-[#f0f0f0] aria-[current=true]:bg-[#f0f0f0] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25\" hx-get=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "\" hx-sync=\"#results:replace\" class=\"activity-item block w-full rounded-[5px] border border-transparent bg-transparent px-[11px] py-3 text-left transition-colors duration-150 hover:bg-neutral-100 group-hover:bg-neutral-100 aria-[current=true]:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25\" hx-get=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var16 string
 		templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.ResolveAttributeValue("/crawls/" + url.PathEscape(crawl.ID) + "/results")
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 398, Col: 435}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `app.templ`, Line: 398, Col: 466}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var16)
 		if templ_7745c5c3_Err != nil {
@@ -1031,7 +1031,7 @@ func CrawlSummary(crawl job.ResultsSummary) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 77, "\" class=\"cursor-pointer rounded-md px-3 py-1.5 type-content font-medium text-[#777] peer-not-checked/all:hover:bg-[#f0f0f0] peer-checked/all:bg-[#f0f0f0] peer-checked/all:text-ink peer-focus-visible/all:outline-2 peer-focus-visible/all:outline-offset-2 peer-focus-visible/all:outline-[#555]\">All</label> <input id=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 77, "\" class=\"cursor-pointer rounded-md px-3 py-1.5 type-content font-medium text-[#777] peer-not-checked/all:hover:bg-neutral-100 peer-checked/all:bg-neutral-100 peer-checked/all:text-ink peer-focus-visible/all:outline-2 peer-focus-visible/all:outline-offset-2 peer-focus-visible/all:outline-[#555]\">All</label> <input id=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1080,7 +1080,7 @@ func CrawlSummary(crawl job.ResultsSummary) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 82, "\" class=\"cursor-pointer rounded-md px-3 py-1.5 type-content font-medium text-[#777] peer-not-checked/warnings:hover:bg-[#f0f0f0] peer-checked/warnings:bg-amber-400 peer-checked/warnings:text-black peer-focus-visible/warnings:outline-2 peer-focus-visible/warnings:outline-offset-2 peer-focus-visible/warnings:outline-[#555]\">Warnings only</label></fieldset><div class=\"relative w-full sm:w-64\"><svg class=\"pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink/40\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"></circle><path d=\"m21 21-4.3-4.3\"></path></svg> <input type=\"search\" aria-label=\"Filter addresses\" placeholder=\"filter addresses\" name=\"q\" autocomplete=\"off\" hx-get=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 82, "\" class=\"cursor-pointer rounded-md px-3 py-1.5 type-content font-medium text-[#777] peer-not-checked/warnings:hover:bg-neutral-100 peer-checked/warnings:bg-amber-400 peer-checked/warnings:text-black peer-focus-visible/warnings:outline-2 peer-focus-visible/warnings:outline-offset-2 peer-focus-visible/warnings:outline-[#555]\">Warnings only</label></fieldset><div class=\"relative w-full sm:w-64\"><svg class=\"pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink/40\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"></circle><path d=\"m21 21-4.3-4.3\"></path></svg> <input type=\"search\" aria-label=\"Filter addresses\" placeholder=\"filter addresses\" name=\"q\" autocomplete=\"off\" hx-get=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
