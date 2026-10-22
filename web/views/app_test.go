@@ -264,6 +264,8 @@ func TestTypographyRolesAcrossViews(t *testing.T) {
 	failed := crawl
 	failed.Status = job.StatusFailed
 	failed.Error = "Unable to crawl."
+	cancelled := crawl
+	cancelled.Status = job.StatusCancelled
 	for _, test := range []struct {
 		name      string
 		component templ.Component
@@ -293,6 +295,7 @@ func TestTypographyRolesAcrossViews(t *testing.T) {
 		}},
 		{"running", CrawlResults(job.Summarize(running)), []string{`justify-between type-meta"><span>Crawling</span>`}},
 		{"failed", CrawlResults(job.Summarize(failed)), []string{`type-content text-danger">Unable to crawl.</p>`}},
+		{"cancelled", CrawlResults(job.Summarize(cancelled)), []string{`text-black bg-stone-300">cancelled</span>`, `Crawl cancelled. 0 checked.`}},
 		{"backlinks", BacklinksRow(0, []string{"https://example.com/"}), []string{
 			`type-content text-ink/40">Backlinks</p>`, `truncate type-content text-ink/65">https://example.com/</span>`,
 		}},
@@ -444,6 +447,7 @@ func TestResultStatusMatchesHistoryIndicator(t *testing.T) {
 		{Status: job.StatusCompleted, Result: &crawler.CrawlResult{Links: []crawler.LinkResult{{StatusCode: 200}}}},
 		{Status: job.StatusCompleted, Result: &crawler.CrawlResult{Links: []crawler.LinkResult{{StatusCode: 404}}}},
 		{Status: job.StatusFailed},
+		{Status: job.StatusCancelled},
 		{Status: job.StatusQueued},
 		{Status: job.StatusRunning},
 	} {
@@ -475,8 +479,8 @@ func TestCrawlRowUsesPingForActiveCrawl(t *testing.T) {
 	}
 }
 
-func TestCrawlRowRendersReplayControlOnlyWhenCompleted(t *testing.T) {
-	for _, status := range []job.Status{job.StatusQueued, job.StatusRunning, job.StatusFailed, job.StatusCompleted} {
+func TestCrawlRowRendersLifecycleControls(t *testing.T) {
+	for _, status := range []job.Status{job.StatusQueued, job.StatusRunning, job.StatusFailed, job.StatusCompleted, job.StatusCancelled} {
 		t.Run(string(status), func(t *testing.T) {
 			var rendered bytes.Buffer
 			crawl := job.Crawl{ID: "crawl-1", URL: "https://example.com", Status: status}
@@ -493,6 +497,17 @@ func TestCrawlRowRendersReplayControlOnlyWhenCompleted(t *testing.T) {
 				for _, want := range []string{`hx-post="/crawls/crawl-1/replay"`, `hx-target="#crawl-list"`, `hx-swap="afterbegin"`, `hx-disable="this"`} {
 					if !strings.Contains(body, want) {
 						t.Errorf("completed crawl replay control does not contain %q: %s", want, body)
+					}
+				}
+				active := status == job.StatusQueued || status == job.StatusRunning
+				if hasStop := strings.Contains(body, `aria-label="Stop crawl"`); hasStop != active {
+					t.Fatalf("status %q stop control = %t, want %t", status, hasStop, active)
+				}
+				if active {
+					for _, want := range []string{`hx-post="/crawls/crawl-1/cancel"`, `hx-target="#crawl-crawl-1"`, `hx-swap="outerHTML"`, `hx-disable="this"`, `class="pr-8"`} {
+						if !strings.Contains(body, want) {
+							t.Errorf("active crawl stop control does not contain %q: %s", want, body)
+						}
 					}
 				}
 			}

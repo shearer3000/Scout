@@ -170,6 +170,53 @@ test("old progress cannot replace a newly selected crawl; selection survives row
   await expect(page.locator("#results")).toContainText("b.example");
 });
 
+test("stopping a crawl retries failures and ignores stale activity and results polls", async ({ page }) => {
+  await activity(page, "running").click();
+  await expect(page.locator("#results")).toContainText("Crawling");
+  const stop = page.getByRole("button", { name: "Stop crawl", exact: true });
+  await page.route("**/cancel", (route) => route.fulfill({ status: 503, body: "Stop unavailable" }), { times: 1 });
+  await stop.click();
+  await expect(page.locator("#request-error")).toHaveText("Stop unavailable");
+  await expect(stop).toBeEnabled();
+
+  const received = deferred();
+  const release = deferred();
+  let held = 0;
+  const pollURL = /\/crawls\/[^/]+-running(?:\/results)?$/;
+  await page.route(pollURL, async (route) => {
+    if (held >= 2) return route.continue();
+    held++;
+    const response = await route.fetch();
+    if (held === 2) received.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  await received.promise;
+  const cancelling = deferred();
+  const finishStop = deferred();
+  await page.route("**/cancel", async (route) => {
+    const response = await route.fetch();
+    cancelling.resolve();
+    await finishStop.promise;
+    await route.fulfill({ response });
+  });
+  await stop.click();
+  await cancelling.promise;
+  await expect(stop).toBeDisabled();
+  const before = await page.evaluate(() => window.testFinishedRequests.filter((url) => /-running(?:\/results)?$/.test(url)).length);
+  release.resolve();
+  await page.waitForFunction((count) => window.testFinishedRequests.filter((url) => /-running(?:\/results)?$/.test(url)).length >= count + 2, before);
+  await expect(stop).toBeDisabled();
+  await expect(activity(page, "running")).toHaveAttribute("aria-current", "true");
+  finishStop.resolve();
+  await expect(stop).toHaveCount(0);
+  await expect(activity(page, "running")).toContainText("cancelled");
+  await expect(page.locator("#results")).toContainText("Crawl cancelled. 0 checked.");
+  await expect(page.locator("#results")).not.toContainText("Crawling");
+  await expect(page.locator(".animate-ping")).toHaveCount(0);
+  await expect(page.locator("#request-error")).toBeHidden();
+});
+
 test("backlinks retry after failure, preserve collapsed state, and load only once", async ({ page }) => {
   await activity(page, "a").click();
   const button = page.getByRole("button", { name: "Toggle backlinks" }).first();

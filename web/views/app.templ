@@ -69,6 +69,8 @@ templ Page(crawls []job.Crawl) {
 				let historyVersion = 0;
 				let clearingHistory = false;
 				const filterRequests = new WeakMap();
+				const crawlVersions = new Map();
+				const stoppingCrawls = new Set();
 				function openCrawlModal() {
 					const modal = document.getElementById("crawl-modal");
 					modal.showModal();
@@ -117,6 +119,7 @@ templ Page(crawls []job.Crawl) {
 				}
 				function obsoleteRequest(context) {
 					return context.superseded || context.historyVersion !== historyVersion ||
+						context.crawlVersion !== crawlVersions.get(context.crawlID) ||
 						(context.target?.id === "results" && context.selectionVersion !== selectionVersion);
 				}
 				function showRequestError(context, message) {
@@ -139,10 +142,18 @@ templ Page(crawls []job.Crawl) {
 				document.addEventListener("htmx:before:request", function (event) {
 					const context = event.detail.ctx;
 					const source = context.sourceElement;
-					if (clearingHistory && context.request.method === "GET") {
+					const crawlID = source.closest("[data-crawl-id]")?.dataset.crawlId;
+					if ((clearingHistory || stoppingCrawls.has(crawlID)) && context.request.method === "GET") {
 						event.preventDefault();
 						return;
 					}
+					if (source.matches(".stop-crawl")) {
+						context.stoppingCrawl = true;
+						crawlVersions.set(crawlID, (crawlVersions.get(crawlID) || 0) + 1);
+						stoppingCrawls.add(crawlID);
+					}
+					context.crawlID = crawlID;
+					context.crawlVersion = crawlVersions.get(crawlID);
 					if (source.matches(".activity-item, [hx-delete]")) selectionVersion++;
 					if (source.matches("[hx-delete]")) {
 						historyVersion++;
@@ -184,6 +195,7 @@ templ Page(crawls []job.Crawl) {
 					const context = event.detail.ctx;
 					const source = context.sourceElement;
 					const group = source.closest(".results-filter");
+					if (context.stoppingCrawl) stoppingCrawls.delete(context.crawlID);
 					if (group && filterRequests.get(group) === context) filterRequests.delete(group);
 					if (source.matches(".results-next-page")) source.setAttribute("aria-busy", "false");
 					if (source.matches("[hx-delete]")) clearingHistory = false;
@@ -382,7 +394,7 @@ templ FormError(message string) {
 }
 
 templ CrawlRow(crawl job.Crawl) {
-	<div id={ "crawl-" + crawl.ID } class="relative" { pollingAttributes(crawl)... }>
+	<div id={ "crawl-" + crawl.ID } data-crawl-id={ crawl.ID } class="relative" { pollingAttributes(crawl)... }>
 		<button type="button" id={ "select-" + crawl.ID } data-crawl-id={ crawl.ID } hx-sync="#results:replace" class="activity-item block w-full rounded-[5px] border border-transparent bg-transparent px-[11px] py-3 text-left transition-colors duration-150 hover:bg-[#f0f0f0] aria-[current=true]:bg-[#f0f0f0] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25" hx-get={ "/crawls/" + url.PathEscape(crawl.ID) + "/results" } hx-target="#results" hx-swap="innerHTML">
 			<span class="flex items-center justify-between gap-3">
 				<span class="min-w-0 truncate type-content font-medium">{ displayHost(crawl.URL) }</span>
@@ -400,15 +412,19 @@ templ CrawlRow(crawl job.Crawl) {
 			<span class="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 type-meta text-ink/40">
 				<span class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><span title={ crawl.ID }>{ shortCrawlID(crawl.ID) }</span><span class="whitespace-nowrap">{ crawl.CreatedAt.Local().Format("02 Jan, 15:04") }</span></span>
 				if crawl.Status == job.StatusRunning {
-					<span>{ strconv.Itoa(crawl.Progress.Checked) } checked</span>
-				} else if crawl.Status == job.StatusCompleted {
+					<span class="pr-8">{ strconv.Itoa(crawl.Progress.Checked) } checked</span>
+				} else if crawl.Status == job.StatusQueued || crawl.Status == job.StatusCompleted {
 					<span class="pr-8">{ string(crawl.Status) }</span>
 				} else {
 					<span>{ string(crawl.Status) }</span>
 				}
 			</span>
 		</button>
-		if crawl.Status == job.StatusCompleted {
+		if crawl.Status == job.StatusQueued || crawl.Status == job.StatusRunning {
+			<button type="button" hx-sync="#crawl-list:queue all" aria-label="Stop crawl" title="Stop crawl" class="stop-crawl absolute bottom-2 right-3 grid size-6 place-items-center rounded-md bg-stone-200 text-ink/45 hover:bg-stone-300 hover:text-ink active:bg-stone-400 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 disabled:cursor-wait disabled:opacity-50" hx-post={ "/crawls/" + url.PathEscape(crawl.ID) + "/cancel" } hx-target={ "#crawl-" + crawl.ID } hx-swap="outerHTML" hx-disable="this">
+				<svg class="size-3.5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"></rect></svg>
+			</button>
+		} else if crawl.Status == job.StatusCompleted {
 			<button type="button" hx-sync="#crawl-list:drop" aria-label="Replay crawl" title="Replay crawl" class="absolute bottom-2 right-3 grid size-6 place-items-center rounded-md text-ink/45 hover:bg-stone-300 hover:text-ink active:bg-stone-400 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 disabled:cursor-wait disabled:opacity-50" hx-post={ "/crawls/" + url.PathEscape(crawl.ID) + "/replay" } hx-target="#crawl-list" hx-swap="afterbegin" hx-disable="this">
 				<svg class="size-3.5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-15 6.7L3 16"></path><path d="M8 16H3v5"></path></svg>
 			</button>
@@ -417,7 +433,7 @@ templ CrawlRow(crawl job.Crawl) {
 }
 
 templ CrawlResults(crawl job.ResultsSummary) {
-	<section aria-labelledby="results-heading" class="results-filter pt-12">
+	<section aria-labelledby="results-heading" data-crawl-id={ crawl.ID } class="results-filter pt-12">
 		<h1 id="results-heading" class="mb-3 font-display text-[26px] font-medium leading-[1.2]">Results</h1>
 		<div class="w-full min-w-0 rounded-lg bg-neutral-200/60 px-5 py-3 sm:px-6 lg:w-3/4">
 			<p class="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -447,6 +463,9 @@ templ CrawlResults(crawl job.ResultsSummary) {
 		}
 		if crawl.Status == job.StatusFailed {
 			<p class="mt-8 rounded-md bg-danger/15 p-4 type-content text-danger">{ crawl.Error }</p>
+		}
+		if crawl.Status == job.StatusCancelled {
+			<p class="mt-8 type-content text-ink/60">Crawl cancelled. { strconv.Itoa(crawl.Progress.Checked) } checked.</p>
 		}
 		if crawl.Status == job.StatusCompleted && crawl.HasResult {
 			@CrawlSummary(crawl)
@@ -592,6 +611,9 @@ func statusDotClass(crawl job.Crawl) string {
 }
 
 func statusBackgroundClass(crawl job.Crawl) string {
+	if crawl.Status == job.StatusCancelled {
+		return "bg-stone-300"
+	}
 	if crawl.Status == job.StatusFailed {
 		return "bg-danger"
 	}

@@ -62,6 +62,8 @@ func (queue *recordingEnqueuer) Enqueue(id string, rawURL string, media bool, si
 	return true
 }
 
+func (*recordingEnqueuer) Cancel(string) {}
+
 func TestCreateCrawlReturnsAcceptedTemplFragment(t *testing.T) {
 	jobs := job.NewStore()
 	queue := &recordingEnqueuer{}
@@ -201,6 +203,55 @@ func TestReplayCrawlRejectsUnavailableSource(t *testing.T) {
 			}
 			if queue.calls != 0 {
 				t.Fatalf("Enqueue() calls = %d, want 0", queue.calls)
+			}
+		})
+	}
+}
+
+func TestCancelCrawl(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		status  job.Status
+		foreign bool
+		code    int
+	}{
+		{name: "queued", status: job.StatusQueued, code: http.StatusOK},
+		{name: "running", status: job.StatusRunning, code: http.StatusOK},
+		{name: "cancelled", status: job.StatusCancelled, code: http.StatusOK},
+		{name: "completed", status: job.StatusCompleted, code: http.StatusOK},
+		{name: "failed", status: job.StatusFailed, code: http.StatusOK},
+		{name: "missing", code: http.StatusNotFound},
+		{name: "foreign", status: job.StatusRunning, foreign: true, code: http.StatusNotFound},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			jobs := job.NewStore()
+			owner := jobs.Session("", time.Now())
+			if test.status != "" {
+				jobs.Create(job.Crawl{ID: "cancel-me", OwnerID: owner, Status: test.status, UpdatedAt: time.Now()})
+			}
+			requester := owner
+			if test.foreign {
+				requester = jobs.Session("", time.Now())
+			}
+			handler := NewServer(jobs, &Runner{jobs: jobs}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			for range 2 {
+				response := httptest.NewRecorder()
+				handler.ServeHTTP(response, sessionRequest(requester, http.MethodPost, "/crawls/cancel-me/cancel"))
+				if response.Code != test.code {
+					t.Fatalf("status = %d, want %d: %s", response.Code, test.code, response.Body.String())
+				}
+				want := test.status
+				if !test.foreign && (want == job.StatusQueued || want == job.StatusRunning) {
+					want = job.StatusCancelled
+				}
+				if crawl, exists := jobs.Get("cancel-me"); exists {
+					if crawl.Status != want {
+						t.Fatalf("status = %q, want %q", crawl.Status, want)
+					}
+					if test.code == http.StatusOK && (!strings.Contains(response.Body.String(), string(want)) || strings.Contains(response.Body.String(), `hx-trigger="every 1s"`)) {
+						t.Fatalf("response is not a terminal crawl row: %s", response.Body.String())
+					}
+				}
 			}
 		})
 	}

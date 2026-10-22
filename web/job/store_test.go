@@ -40,10 +40,14 @@ func TestStoreExpiresResultsAndSessions(t *testing.T) {
 	now := time.Now()
 	owner := store.Session("", now)
 	store.Create(Crawl{ID: "done", OwnerID: owner, Status: StatusCompleted, UpdatedAt: now})
+	store.Create(Crawl{ID: "cancelled", OwnerID: owner, Status: StatusCancelled, UpdatedAt: now})
 	store.Create(Crawl{ID: "running", OwnerID: owner, Status: StatusRunning, UpdatedAt: now})
 	store.Expire(now.Add(ResultTTL))
 	if _, exists := store.Get("done"); exists {
 		t.Fatal("completed result did not expire")
+	}
+	if _, exists := store.Get("cancelled"); exists {
+		t.Fatal("cancelled crawl did not expire")
 	}
 	if _, exists := store.Get("running"); !exists {
 		t.Fatal("active crawl expired with completed results")

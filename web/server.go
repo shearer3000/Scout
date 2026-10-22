@@ -22,6 +22,7 @@ import (
 
 type enqueuer interface {
 	Enqueue(id string, rawURL string, media bool, single bool) bool
+	Cancel(id string)
 }
 
 type Server struct {
@@ -56,6 +57,7 @@ func NewServer(jobs *job.Store, runner enqueuer, logger *slog.Logger, options ..
 	mux.HandleFunc("POST /crawls", server.createCrawl)
 	mux.HandleFunc("POST /crawls/batch", server.createCrawls)
 	mux.HandleFunc("POST /crawls/{id}/replay", server.replayCrawl)
+	mux.HandleFunc("POST /crawls/{id}/cancel", server.cancelCrawl)
 	mux.HandleFunc("DELETE /crawls", server.clearCrawls)
 	mux.HandleFunc("GET /crawls/{id}", server.getCrawl)
 	mux.HandleFunc("GET /crawls/{id}/results", server.getCrawlResults)
@@ -142,6 +144,15 @@ func (server *Server) replayCrawl(w http.ResponseWriter, r *http.Request) {
 	}
 
 	server.startCrawl(w, r, source.URL, source.Media, source.Single)
+}
+
+func (server *Server) cancelCrawl(w http.ResponseWriter, r *http.Request) {
+	if _, exists := server.jobs.GetFor(sessionID(r), r.PathValue("id")); !exists {
+		http.NotFound(w, r)
+		return
+	}
+	server.runner.Cancel(r.PathValue("id"))
+	server.getCrawl(w, r)
 }
 
 func (server *Server) createCrawls(w http.ResponseWriter, r *http.Request) {

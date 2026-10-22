@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"scout/crawler"
@@ -18,6 +19,8 @@ type crawlRequest struct {
 }
 
 type Runner struct {
+	mu      sync.Mutex
+	cancels map[string]context.CancelFunc
 	jobs    *job.Store
 	queue   chan crawlRequest
 	timeout time.Duration
@@ -54,6 +57,22 @@ func (runner *Runner) Enqueue(id string, rawURL string, media bool, single bool)
 	}
 }
 
+func (runner *Runner) Cancel(id string) {
+	runner.mu.Lock()
+	defer runner.mu.Unlock()
+
+	runner.jobs.Update(id, func(crawl *job.Crawl) {
+		if crawl.Status != job.StatusQueued && crawl.Status != job.StatusRunning {
+			return
+		}
+		crawl.Status = job.StatusCancelled
+		crawl.UpdatedAt = time.Now().UTC()
+		if cancel := runner.cancels[id]; cancel != nil {
+			cancel()
+		}
+	})
+}
+
 func (runner *Runner) work(ctx context.Context) {
 	for {
 		select {
@@ -66,25 +85,47 @@ func (runner *Runner) work(ctx context.Context) {
 }
 
 func (runner *Runner) run(parent context.Context, request crawlRequest) {
+	runner.mu.Lock()
 	now := time.Now().UTC()
-	if !runner.jobs.Update(request.id, func(crawl *job.Crawl) {
+	started := false
+	runner.jobs.Update(request.id, func(crawl *job.Crawl) {
+		if crawl.Status != job.StatusQueued {
+			return
+		}
 		crawl.Status = job.StatusRunning
 		crawl.UpdatedAt = now
-	}) {
+		started = true
+	})
+	if !started {
+		runner.mu.Unlock()
 		return
 	}
 
 	ctx, cancel := context.WithTimeout(parent, runner.timeout)
+	if runner.cancels == nil {
+		runner.cancels = make(map[string]context.CancelFunc)
+	}
+	runner.cancels[request.id] = cancel
+	runner.mu.Unlock()
 	defer cancel()
 
 	result, err := runner.crawl(ctx, request.id, request.url, request.media, request.single, func(progress crawler.Progress) {
 		runner.jobs.Update(request.id, func(crawl *job.Crawl) {
+			if crawl.Status != job.StatusRunning {
+				return
+			}
 			crawl.Progress = progress
 			crawl.UpdatedAt = time.Now().UTC()
 		})
 	})
 
+	runner.mu.Lock()
+	defer runner.mu.Unlock()
+	delete(runner.cancels, request.id)
 	runner.jobs.Update(request.id, func(crawl *job.Crawl) {
+		if crawl.Status != job.StatusRunning {
+			return
+		}
 		crawl.UpdatedAt = time.Now().UTC()
 		if err != nil {
 			crawl.Status = job.StatusFailed

@@ -66,6 +66,8 @@ type fullEnqueuer struct{}
 
 func (fullEnqueuer) Enqueue(string, string, bool, bool) bool { return false }
 
+func (fullEnqueuer) Cancel(string) {}
+
 func TestBatchCrawlFailuresRemainVisible(t *testing.T) {
 	for _, full := range []bool{false, true} {
 		jobs := job.NewStore()

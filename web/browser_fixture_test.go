@@ -14,10 +14,6 @@ import (
 	"scout/web/job"
 )
 
-type browserEnqueuer struct{}
-
-func (browserEnqueuer) Enqueue(string, string, bool, bool) bool { return true }
-
 // This opt-in server uses real handlers and templates without making outbound crawl requests.
 func TestBrowserFixture(t *testing.T) {
 	address := os.Getenv("SCOUT_BROWSER_ADDR")
@@ -25,7 +21,8 @@ func TestBrowserFixture(t *testing.T) {
 		t.Skip("started by the Playwright web server")
 	}
 	jobs := job.NewStore()
-	handler := NewServer(jobs, browserEnqueuer{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	runner := &Runner{jobs: jobs, queue: make(chan crawlRequest, 100)}
+	handler := NewServer(jobs, runner, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		t.Fatal(err)

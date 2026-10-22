@@ -86,6 +86,67 @@ func TestRunnerSkipsRemovedQueuedCrawl(t *testing.T) {
 	runner.run(context.Background(), crawlRequest{id: "removed"})
 }
 
+func TestRunnerCancel(t *testing.T) {
+	for _, running := range []bool{false, true} {
+		name := "queued"
+		if running {
+			name = "running"
+		}
+		t.Run(name, func(t *testing.T) {
+			jobs := job.NewStore()
+			jobs.Create(job.Crawl{ID: "cancel-me", Status: job.StatusQueued})
+			started, finished := make(chan struct{}), make(chan struct{})
+			runner := &Runner{jobs: jobs, timeout: time.Minute}
+			runner.crawl = func(ctx context.Context, _, _ string, _, _ bool, progress func(crawler.Progress)) (crawler.CrawlResult, error) {
+				if !running {
+					t.Error("cancelled queued crawl was started")
+					return crawler.CrawlResult{}, nil
+				}
+				progress(crawler.Progress{Checked: 2, Queued: 3})
+				close(started)
+				<-ctx.Done()
+				progress(crawler.Progress{Checked: 99})
+				return crawler.CrawlResult{PageURL: "https://example.com/"}, nil
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if running {
+				go func() {
+					runner.run(ctx, crawlRequest{id: "cancel-me"})
+					close(finished)
+				}()
+				select {
+				case <-started:
+				case <-time.After(time.Second):
+					t.Fatal("crawl did not start")
+				}
+			}
+			runner.Cancel("cancel-me")
+			runner.Cancel("cancel-me")
+			if running {
+				select {
+				case <-finished:
+				case <-time.After(time.Second):
+					t.Fatal("cancel did not interrupt the crawl")
+				}
+			} else {
+				runner.run(ctx, crawlRequest{id: "cancel-me"})
+			}
+			crawl, _ := jobs.Get("cancel-me")
+			wantChecked := 0
+			if running {
+				wantChecked = 2
+			}
+			if crawl.Status != job.StatusCancelled || crawl.Result != nil || crawl.Error != "" || crawl.Progress.Checked != wantChecked {
+				t.Fatalf("cancelled crawl = %+v", crawl)
+			}
+			if len(runner.cancels) != 0 {
+				t.Fatal("finished crawl retained its cancel function")
+			}
+		})
+	}
+}
+
 func TestRunnerDoesNotRestoreRemovedRunningCrawl(t *testing.T) {
 	jobs := job.NewStore()
 	jobs.Create(job.Crawl{ID: "removed", Status: job.StatusQueued})

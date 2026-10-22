@@ -25,6 +25,7 @@ const (
 	StatusRunning   Status = "running"
 	StatusCompleted Status = "completed"
 	StatusFailed    Status = "failed"
+	StatusCancelled Status = "cancelled"
 )
 
 type Crawl struct {
@@ -98,7 +99,7 @@ func (store *Store) expire(now time.Time) {
 		}
 	}
 	for id, crawl := range store.jobs {
-		if (crawl.Status == StatusCompleted || crawl.Status == StatusFailed) && !now.Before(crawl.UpdatedAt.Add(ResultTTL)) {
+		if (crawl.Status == StatusCompleted || crawl.Status == StatusFailed || crawl.Status == StatusCancelled) && !now.Before(crawl.UpdatedAt.Add(ResultTTL)) {
 			delete(store.jobs, id)
 		}
 	}
