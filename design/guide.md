@@ -2,7 +2,7 @@
 
 ## Typography
 
-The favicon remains a plain ink (`#202020`) serif S on a transparent background, with no border. It requests Lora, falling back to Georgia or the system serif font when Lora is unavailable. It is served from `/favicon.svg` and embedded in the web executable.
+The favicon is a plain ink (`#202020`) pixel `s` on a transparent background, with no border, matching the leading letter of the header wordmark (`viewBox="0 0 82 82"`, `shape-rendering="crispEdges"`). It is served from `/favicon.svg` and embedded in the web executable.
 
 - `type-content`: Geist, 14px (0.875rem), 20px line height. Domains, URLs, labels, buttons, inputs, placeholders, watermarks, and messages.
 - `type-meta`: DM Mono, 12px (0.75rem), 16px line height. Job IDs, timestamps, statuses, counts, response types, durations, sizes, keyboard chords, and the results table legend.
@@ -11,7 +11,7 @@ The favicon remains a plain ink (`#202020`) serif S on a transparent background,
 - Exceptions: `Let's go`, `Check your site`, and `Results` use Lora at 26px.
 - Use spacing, colour, and normal/medium weight for hierarchy, not additional text sizes. New crawl, Clear history, All, and Warnings only use medium (`font-medium`, 500) to distinguish controls from normal text. Icons have independent dimensions.
 
-The header wordmark is a transparent inline pixel SVG in ink, rendered at 136 by 35px with a tightly cropped `0 0 408 104` viewBox matching the sample pixel artwork proportions; `shape-rendering="crispEdges"` keeps the edges sharp. The home link supplies the accessible name, so the SVG is hidden from assistive technology. The favicon is unchanged.
+The header wordmark is a transparent inline pixel SVG in ink, rendered at 136 by 35px with a tightly cropped `0 0 408 104` viewBox matching the sample pixel artwork proportions; `shape-rendering="crispEdges"` keeps the edges sharp. The home link supplies the accessible name, so the SVG is hidden from assistive technology.
 
 ## Theme Tokens
 

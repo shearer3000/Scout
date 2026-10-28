@@ -43,8 +43,20 @@ func TestFavicon(t *testing.T) {
 			if got := response.Header().Get("Content-Type"); got != "image/svg+xml" {
 				t.Fatalf("Content-Type = %q, want image/svg+xml", got)
 			}
-			if method == http.MethodGet && !strings.Contains(response.Body.String(), `<svg xmlns="http://www.w3.org/2000/svg"`) {
-				t.Fatalf("response does not contain SVG: %s", response.Body.String())
+			if method == http.MethodGet {
+				body := response.Body.String()
+				for _, want := range []string{
+					`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 82 82" fill="#202020" shape-rendering="crispEdges">`,
+					`<rect x="22" y="1" width="54" height="19"/>`,
+					`<rect x="6" y="16" width="19" height="20"/>`,
+					`<rect x="22" y="32" width="37" height="19"/>`,
+					`<rect x="56" y="47" width="20" height="19"/>`,
+					`<rect x="6" y="63" width="53" height="19"/>`,
+				} {
+					if !strings.Contains(body, want) {
+						t.Fatalf("favicon is missing %q: %s", want, body)
+					}
+				}
 			}
 			if method == http.MethodHead && response.Body.Len() != 0 {
 				t.Fatal("HEAD response must not contain a body")
