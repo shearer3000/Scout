@@ -2,14 +2,16 @@
 
 ## Typography
 
-The favicon is a plain ink (`#202020`) serif S on a transparent background, with no border. It requests Lora to echo the main logo, falling back to Georgia or the system serif font when Lora is unavailable. It is served from `/favicon.svg` and embedded in the web executable.
+The favicon remains a plain ink (`#202020`) serif S on a transparent background, with no border. It requests Lora, falling back to Georgia or the system serif font when Lora is unavailable. It is served from `/favicon.svg` and embedded in the web executable.
 
 - `type-content`: Geist, 14px (0.875rem), 20px line height. Domains, URLs, labels, buttons, inputs, placeholders, watermarks, and messages.
 - `type-meta`: DM Mono, 12px (0.75rem), 16px line height. Job IDs, timestamps, statuses, counts, response types, durations, sizes, keyboard chords, and the results table legend.
 - The body defaults to `type-content`. Apply `type-meta` to metadata rather than mixed-content containers.
 - Metric labels and section labels are content; metric values are metadata. Keyboard descriptions are content; the keys are metadata.
-- Exceptions: `scout`, `Let's go`, `Check your site`, and `Results` use Lora at 26px; `beta` uses DM Mono at 9px.
+- Exceptions: `Let's go`, `Check your site`, and `Results` use Lora at 26px.
 - Use spacing, colour, and normal/medium weight for hierarchy, not additional text sizes. New crawl, Clear history, All, and Warnings only use medium (`font-medium`, 500) to distinguish controls from normal text. Icons have independent dimensions.
+
+The header wordmark is a transparent inline pixel SVG in ink, rendered at 136 by 35px with a tightly cropped `0 0 408 104` viewBox matching the sample pixel artwork proportions; `shape-rendering="crispEdges"` keeps the edges sharp. The home link supplies the accessible name, so the SVG is hidden from assistive technology. The favicon is unchanged.
 
 ## Theme Tokens
 
@@ -19,12 +21,11 @@ The theme is defined in `web/views/app.templ`.
 | --- | --- | --- |
 | `font-content` | Geist, sans-serif | Proportional content |
 | `font-system` | DM Mono, monospace | System metadata |
-| `font-display` | Lora, serif | Brand, quick-crawl, modal, and results headings |
+| `font-display` | Lora, serif | Quick-crawl, modal, and results headings |
 | `ink` | `#202020` | Text |
 | `line` | `#e8e8e8` | Dividers |
 | `surface` | `#fafafa` | App and activity surfaces |
 | `action` | `#252525` | Primary actions and interactive accents |
-| `beta` | `#000000` | Beta banner |
 | `success` | `oklch(70.4% 0.14 182.503)` | Successful completion |
 | `running` | `#39ff14` | Active crawl indicator |
 | `danger` | `#c5442d` | Errors and destructive actions |

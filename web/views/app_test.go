@@ -24,6 +24,48 @@ func TestPageLinksFavicon(t *testing.T) {
 	}
 }
 
+func TestPageRendersPixelLogo(t *testing.T) {
+	var rendered bytes.Buffer
+	if err := Page(nil).Render(context.Background(), &rendered); err != nil {
+		t.Fatalf("render page: %v", err)
+	}
+
+	body := rendered.String()
+	start := strings.Index(body, `<a href="/" onclick="resetActiveCrawl()"`)
+	if start < 0 {
+		t.Fatal("page is missing its home link")
+	}
+	end := strings.Index(body[start:], `</a>`)
+	if end < 0 {
+		t.Fatal("home link is not closed")
+	}
+	logo := body[start : start+end]
+	for _, want := range []string{
+		`class="inline-flex items-center" aria-label="Scout home"`,
+		`<svg class="block shrink-0"`,
+		`viewBox="0 0 408 104" width="136" height="35"`,
+		`fill="currentColor" shape-rendering="crispEdges" aria-hidden="true" focusable="false"`,
+		`<rect x="16" y="23" width="54" height="19"></rect>`,
+		`<rect x="106" y="23" width="45" height="19"></rect>`,
+		`<rect x="187" y="23" width="35" height="19"></rect>`,
+		`<rect x="259" y="23" width="19" height="63"></rect>`,
+		`<rect x="276" y="85" width="50" height="19"></rect>`,
+		`<rect x="366" y="0" width="20" height="88"></rect>`,
+	} {
+		if !strings.Contains(logo, want) {
+			t.Errorf("home link is missing pixel logo markup %q", want)
+		}
+	}
+	if count := strings.Count(logo, "<rect "); count != 18 {
+		t.Errorf("pixel logo rectangle count = %d, want 18", count)
+	}
+	for _, unwanted := range []string{">scout</span>", ">beta</span>"} {
+		if strings.Contains(logo, unwanted) {
+			t.Errorf("home link still contains %q", unwanted)
+		}
+	}
+}
+
 func TestCrawlFormAcceptsMultipleAddresses(t *testing.T) {
 	var rendered bytes.Buffer
 	if err := Page(nil).Render(context.Background(), &rendered); err != nil {
@@ -121,13 +163,12 @@ func TestPageRendersQuickCrawlAsDefaultView(t *testing.T) {
 			`Let's go`,
 			`class="relative grid min-h-[420px] place-items-center lg:min-h-[calc(100vh-48px)]"`,
 			`class="relative w-full max-w-md py-10 motion-safe:animate-arrive"`,
-			`bg-beta`,
 			`id="quick-crawl-form" hx-post="/crawls/batch"`,
 			`name="url" type="text"`,
 			`list="recent-urls" autofocus required`,
 			`placeholder="quick crawl..."`,
 			`name="media" type="checkbox" hidden`,
-			`href="/" onclick="resetActiveCrawl()" class="inline-flex items-center gap-2.5" aria-label="Scout home"><span class="font-display text-[26px] font-medium leading-[1.2]">scout</span>`,
+			`href="/" onclick="resetActiveCrawl()" class="inline-flex items-center" aria-label="Scout home"><svg`,
 		} {
 			if !strings.Contains(body, want) {
 				t.Errorf("quick crawl page does not contain %q: %s", want, body)
@@ -246,8 +287,8 @@ func TestPageUsesTailwindStyling(t *testing.T) {
 			t.Errorf("page is missing Tailwind styling %q", want)
 		}
 	}
-	if count := strings.Count(body, "font-display text-[26px]"); count != 3 {
-		t.Errorf("serif heading count = %d, want 3", count)
+	if count := strings.Count(body, "font-display text-[26px]"); count != 2 {
+		t.Errorf("serif heading count = %d, want 2", count)
 	}
 }
 
@@ -276,7 +317,6 @@ func TestTypographyRolesAcrossViews(t *testing.T) {
 			`--color-surface: #fafafa;`, `--color-action: #252525;`,
 			`--color-running: #39ff14;`, `--color-danger: #c5442d;`,
 			`type-content font-medium text-[#888]">Recent</h2>`,
-			`font-system text-[9px] font-medium leading-none text-white">beta</span>`,
 			`type-meta in-[.htmx-request]:inline-flex">Queuing...</span>`,
 		}},
 		{"empty", EmptyState(), []string{`type-content text-ink/45">No activity yet.</p>`}},
@@ -313,10 +353,10 @@ func TestTypographyRolesAcrossViews(t *testing.T) {
 				}
 			}
 			for _, retired := range []string{
-				"--color-paper", "--color-modal", "--color-activity", "--color-moss", "--color-led", "--color-coral",
-				"bg-activity", "bg-moss", "text-moss", "ring-moss", "border-moss", "bg-led", "bg-coral", "text-coral",
+				"--color-paper", "--color-modal", "--color-activity", "--color-moss", "--color-led", "--color-coral", "--color-beta",
+				"bg-activity", "bg-moss", "text-moss", "ring-moss", "border-moss", "bg-led", "bg-coral", "text-coral", "bg-beta",
 				"font-sans", "font-mono", "font-serif", "font-inherit",
-				"text-xs", "text-sm", "text-lg", "text-xl", "text-2xl", "text-[10px]", "text-[11px]", "text-[13px]", "text-[0.625rem]",
+				"text-xs", "text-sm", "text-lg", "text-xl", "text-2xl", "text-[9px]", "text-[10px]", "text-[11px]", "text-[13px]", "text-[0.625rem]",
 			} {
 				if strings.Contains(body, retired) {
 					t.Errorf("contains retired typography or theme token %q", retired)

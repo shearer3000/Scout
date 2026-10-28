@@ -39,7 +39,6 @@ templ Page(crawls []job.Crawl) {
 					--color-ink: #202020;
 					--color-line: #e8e8e8;
 					--color-surface: #fafafa;
-					--color-beta: #000000;
 					--color-action: #252525;
 					--color-success: oklch(70.4% 0.14 182.503);
 					--color-running: #39ff14;
@@ -254,9 +253,27 @@ templ Page(crawls []job.Crawl) {
 			<div id="request-error" role="alert" class="sticky top-0 z-50 rounded-md bg-danger/20 px-3 py-2 type-content text-ink" hidden></div>
 			<div class="app-shell grid min-h-screen w-full grid-rows-[auto_auto_1fr] lg:grid-cols-[350px_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
 				<header class="border-b border-line bg-surface px-8 py-[18px] lg:col-start-1 lg:row-start-1 lg:border-b-0 lg:border-r lg:p-7">
-					<a href="/" onclick="resetActiveCrawl()" class="inline-flex items-center gap-2.5" aria-label="Scout home">
-						<span class="font-display text-[26px] font-medium leading-[1.2]">scout</span>
-						<span class="ml-1 rounded bg-beta px-[5px] py-1 font-system text-[9px] font-medium leading-none text-white">beta</span>
+					<a href="/" onclick="resetActiveCrawl()" class="inline-flex items-center" aria-label="Scout home">
+						<svg class="block shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 408 104" width="136" height="35" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
+							<rect x="16" y="23" width="54" height="19"/>
+							<rect x="0" y="38" width="19" height="20"/>
+							<rect x="16" y="54" width="37" height="19"/>
+							<rect x="50" y="69" width="20" height="19"/>
+							<rect x="0" y="85" width="53" height="19"/>
+							<rect x="106" y="23" width="45" height="19"/>
+							<rect x="89" y="40" width="19" height="46"/>
+							<rect x="106" y="85" width="45" height="19"/>
+							<rect x="187" y="23" width="35" height="19"/>
+							<rect x="170" y="40" width="20" height="46"/>
+							<rect x="220" y="40" width="20" height="46"/>
+							<rect x="187" y="85" width="35" height="19"/>
+							<rect x="259" y="23" width="19" height="63"/>
+							<rect x="307" y="23" width="19" height="81"/>
+							<rect x="276" y="85" width="50" height="19"/>
+							<rect x="366" y="0" width="20" height="88"/>
+							<rect x="345" y="23" width="63" height="19"/>
+							<rect x="383" y="85" width="25" height="19"/>
+						</svg>
 					</a>
 				</header>
 				<main id="results" class="row-start-3 min-w-0 px-6 pb-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:px-10 lg:pb-12">
