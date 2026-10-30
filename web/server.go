@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"scout/web/job"
+	"scout/web/preset"
 	"scout/web/views"
 
 	"github.com/a-h/templ"
@@ -30,6 +31,7 @@ type Server struct {
 	runner        enqueuer
 	logger        *slog.Logger
 	secureCookies bool
+	presets       []preset.CrawlerPreset
 }
 
 const sessionCookieName = "scout_session"
@@ -44,18 +46,21 @@ type sessionKey struct{}
 
 type ServerOptions struct {
 	SecureCookies bool
+	Presets       []preset.CrawlerPreset
 }
 
 func NewServer(jobs *job.Store, runner enqueuer, logger *slog.Logger, options ...ServerOptions) http.Handler {
 	server := &Server{jobs: jobs, runner: runner, logger: logger}
 	if len(options) > 0 {
 		server.secureCookies = options[0].SecureCookies
+		server.presets = options[0].Presets
 	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /favicon.svg", http.FileServerFS(assets))
 	mux.HandleFunc("GET /{$}", server.index)
 	mux.HandleFunc("POST /crawls", server.createCrawl)
 	mux.HandleFunc("POST /crawls/batch", server.createCrawls)
+	mux.HandleFunc("POST /api/presets/trigger", server.triggerPreset)
 	mux.HandleFunc("POST /crawls/{id}/replay", server.replayCrawl)
 	mux.HandleFunc("POST /crawls/{id}/cancel", server.cancelCrawl)
 	mux.HandleFunc("DELETE /crawls", server.clearCrawls)
@@ -113,7 +118,7 @@ func sessionID(r *http.Request) string {
 }
 
 func (server *Server) index(w http.ResponseWriter, r *http.Request) {
-	server.render(w, r, http.StatusOK, views.Page(server.jobs.ListFor(sessionID(r))))
+	server.render(w, r, http.StatusOK, views.Page(server.jobs.ListFor(sessionID(r)), server.presets...))
 }
 
 func (server *Server) createCrawl(w http.ResponseWriter, r *http.Request) {

@@ -31,6 +31,106 @@ test.afterEach(async ({ page }) => {
   expect(await page.evaluate(() => window.testPageErrors)).toEqual([]);
 });
 
+test("presets push drawer dismisses with Escape, close, and toggle and restores focus", async ({ page }) => {
+  const toggle = page.getByRole("button", { name: "Crawler presets", exact: true });
+  const panel = page.getByRole("dialog", { name: "Crawler presets" });
+  await toggle.click();
+  await expect(panel).toBeVisible();
+  await expect(page.locator("body")).toHaveClass(/presets-open/);
+  expect(await panel.evaluate(dialog => dialog.matches(":modal"))).toBe(false);
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("button", { name: "Close presets" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(panel).not.toBeVisible();
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("body")).not.toHaveClass(/presets-open/);
+  await toggle.click();
+  await page.getByRole("button", { name: "Close presets" }).click();
+  await expect(panel).not.toBeVisible();
+  await expect(toggle).toBeFocused();
+  await toggle.click();
+  await toggle.click();
+  await expect(panel).not.toBeVisible();
+});
+
+test("presets push drawer leaves the page interactive and closes before a new crawl modal", async ({ page }) => {
+  await page.getByRole("button", { name: "Crawler presets", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Crawler presets" });
+  await activity(page, "b").click();
+  await expect(page.locator("#results")).toContainText("b.example");
+  await expect(panel).toBeVisible();
+  await page.getByRole("button", { name: /^New crawl/ }).click();
+  await expect(panel).not.toBeVisible();
+  await expect(page.locator("body")).not.toHaveClass(/presets-open/);
+  await expect(page.locator("#crawl-modal")).toBeVisible();
+  await expect(page.locator("#url")).toBeFocused();
+});
+
+test("running a preset disables repeat submission and updates activity without count messages", async ({ page }) => {
+  const received = deferred();
+  const release = deferred();
+  let submissions = 0;
+  await page.route("**/api/presets/trigger", async (route) => {
+    submissions++;
+    received.resolve();
+    await release.promise;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Crawler presets", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Crawler presets" });
+  await expect(panel).not.toContainText("2 domains");
+  await expect(panel).toContainText("preset-a.example");
+  const run = panel.getByRole("button", { name: /Run Preset/ });
+  await run.click();
+  await received.promise;
+  await expect(run).toBeDisabled();
+  release.resolve();
+  await expect(run).toBeEnabled();
+  await expect(page.locator("#crawl-list")).toContainText("preset-a.example");
+  await expect(page.locator("#crawl-list")).toContainText("preset-b.example");
+  await expect(panel.getByRole("status")).toBeEmpty();
+  expect(submissions).toBe(1);
+  await expect(panel).toBeVisible();
+});
+
+test("preset feedback distinguishes partial success from a full session", async ({ page }) => {
+  const fill = await page.request.post("/crawls/batch", {
+    form: { formID: "quick-crawl-form", url: Array.from({ length: 16 }, (_, index) => `fill-${index}.example`).join(",") }
+  });
+  expect(fill.status()).toBe(202);
+  await page.reload();
+  await page.getByRole("button", { name: "Crawler presets", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Crawler presets" });
+  const run = panel.getByRole("button", { name: /Run Preset/ });
+  await run.click();
+  await expect(panel.getByRole("status")).toContainText("Crawl capacity reached.");
+  await expect(panel.getByRole("status").locator("p")).toHaveCount(1);
+  await expect(run).toBeEnabled();
+  await expect(page.locator(".activity-item")).toHaveCount(20);
+  await run.click();
+  await expect(panel.getByRole("status").locator("p")).toHaveCount(2);
+  await expect(panel.getByRole("status")).toContainText("Crawl capacity reached.");
+  await expect(panel).not.toContainText("domains queued.");
+  await expect(run).toBeEnabled();
+  await expect(page.locator(".activity-item")).toHaveCount(20);
+});
+
+test("preset errors stay in the panel and allow retry", async ({ page }) => {
+  await page.route("**/api/presets/trigger", (route) => route.fulfill({ status: 503, body: "Queue unavailable." }));
+  await page.getByRole("button", { name: "Crawler presets", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Crawler presets" });
+  const run = panel.getByRole("button", { name: /Run Preset/ });
+  await run.click();
+  await expect(panel.getByRole("status")).toHaveText("Queue unavailable.");
+  await expect(run).toBeEnabled();
+  await page.unroute("**/api/presets/trigger");
+  await run.click();
+  await expect(page.locator("#crawl-list")).toContainText("preset-a.example");
+  await expect(page.locator("#crawl-list")).toContainText("preset-b.example");
+  await expect(panel.getByRole("status")).toBeEmpty();
+});
+
 test("quick crawl receives focus on load and when returning home", async ({ page }) => {
   const input = page.locator("#quick-crawl-form input[name=url]");
   await expect(input).toBeFocused();

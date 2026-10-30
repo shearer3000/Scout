@@ -12,6 +12,7 @@ import (
 
 	"scout/crawler"
 	"scout/web/job"
+	"scout/web/preset"
 )
 
 // This opt-in server uses real handlers and templates without making outbound crawl requests.
@@ -22,7 +23,9 @@ func TestBrowserFixture(t *testing.T) {
 	}
 	jobs := job.NewStore()
 	runner := &Runner{jobs: jobs, queue: make(chan crawlRequest, 100)}
-	handler := NewServer(jobs, runner, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	handler := NewServer(jobs, runner, slog.New(slog.NewTextHandler(io.Discard, nil)), ServerOptions{
+		Presets: []preset.CrawlerPreset{{ID: "fixture", Name: "Core Properties", Domains: []string{"preset-a.example", "preset-b.example"}}},
+	})
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		t.Fatal(err)

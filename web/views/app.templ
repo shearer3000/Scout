@@ -9,9 +9,10 @@ import (
 	templpkg "github.com/a-h/templ"
 	"scout/crawler"
 	"scout/web/job"
+	"scout/web/preset"
 )
 
-templ Page(crawls []job.Crawl) {
+templ Page(crawls []job.Crawl, presets ...preset.CrawlerPreset) {
 	<!doctype html>
 	<html lang="en" class="scheme-light">
 		<head>
@@ -61,6 +62,30 @@ templ Page(crawls []job.Crawl) {
 					visibility: visible;
 					transition: visibility 0s linear 200ms;
 				}
+				body { --preset-panel-width: min(26rem, calc(100vw - 5rem)); overflow-x: clip; }
+				.app-shell { transition: width 220ms ease, transform 220ms ease; }
+				#preset-toggle { transition: transform 220ms ease; }
+				body.presets-open .app-shell, body.presets-open #preset-toggle {
+					transform: translateX(calc(-1 * var(--preset-panel-width)));
+				}
+				@media (min-width: 64rem) {
+					body.presets-open .app-shell {
+						width: calc(100% - var(--preset-panel-width));
+						transform: none;
+					}
+				}
+				#preset-panel {
+					width: var(--preset-panel-width);
+					transform: translateX(100%);
+					transition: transform 220ms ease, display 220ms allow-discrete;
+				}
+				#preset-panel[open] { transform: translateX(0); }
+				@starting-style {
+					#preset-panel[open] { transform: translateX(100%); }
+				}
+				@media (prefers-reduced-motion: reduce) {
+					#preset-panel, .app-shell, #preset-toggle { transition: none; }
+				}
 			</style>
 			<script>
 				let selectedCrawl = null;
@@ -71,12 +96,32 @@ templ Page(crawls []job.Crawl) {
 				const crawlVersions = new Map();
 				const stoppingCrawls = new Set();
 				function openCrawlModal() {
+					closePresetPanel();
 					const modal = document.getElementById("crawl-modal");
 					modal.showModal();
 					requestAnimationFrame(() => document.getElementById("url").focus());
 				}
 				function closeCrawlModal() {
 					document.getElementById("crawl-modal").close();
+				}
+				function togglePresetPanel() {
+					const panel = document.getElementById("preset-panel");
+					if (panel.open) closePresetPanel();
+					else {
+						closeCrawlModal();
+						document.body.classList.add("presets-open");
+						panel.show();
+						document.getElementById("preset-toggle").setAttribute("aria-expanded", "true");
+					}
+				}
+				function closePresetPanel() {
+					const panel = document.getElementById("preset-panel");
+					if (!panel.open) return;
+					panel.close();
+					document.body.classList.remove("presets-open");
+					const toggle = document.getElementById("preset-toggle");
+					toggle.setAttribute("aria-expanded", "false");
+					toggle.focus({ preventScroll: true });
 				}
 				function submitCrawlFormWithKeyboard(event, form) {
 					if (event.key !== "Enter" || (!event.ctrlKey && !event.metaKey) || event.isComposing) return;
@@ -228,6 +273,9 @@ templ Page(crawls []job.Crawl) {
 					} else if (event.key === "Escape" && modal.open) {
 						event.preventDefault();
 						closeCrawlModal();
+					} else if (event.key === "Escape" && document.getElementById("preset-panel").open) {
+						event.preventDefault();
+						closePresetPanel();
 					}
 				});
 				document.addEventListener("htmx:after:request", function (event) {
@@ -238,7 +286,7 @@ templ Page(crawls []job.Crawl) {
 						return;
 					}
 					const validation = source.matches("form") && context.response.raw.status === 422 &&
-						context.response.raw.headers.get("HX-Retarget") === "#" + source.id + " .form-errors";
+						context.response.raw.headers.get("HX-Retarget") === "#" + source.getAttribute("id") + " .form-errors";
 					if (!context.response.raw.ok && !validation) {
 						showRequestError(context, context.text?.trim().startsWith("<") ? "Unable to complete the request. Please try again." : context.text || "Unable to complete the request.");
 						event.preventDefault();
@@ -251,6 +299,9 @@ templ Page(crawls []job.Crawl) {
 		</head>
 		<body class="min-h-screen bg-surface type-content tracking-normal text-ink antialiased [&_button]:cursor-pointer [&_button]:outline-none">
 			<div id="request-error" role="alert" class="sticky top-0 z-50 rounded-md bg-danger/20 px-3 py-2 type-content text-ink" hidden></div>
+			<button id="preset-toggle" type="button" onclick="togglePresetPanel()" aria-label="Crawler presets" title="Crawler presets" aria-controls="preset-panel" aria-expanded="false" aria-haspopup="dialog" class="fixed right-5 top-4 z-30 grid size-10 place-items-center border-0 bg-transparent p-0 text-ink/70 hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/25">
+				<svg xmlns="http://www.w3.org/2000/svg" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 2-10 12h9l-1 8 10-12h-9l1-8Z"/></svg>
+			</button>
 			<div class="app-shell grid min-h-screen w-full grid-rows-[auto_auto_1fr] lg:grid-cols-[350px_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
 				<header class="border-b border-line bg-surface px-8 py-[18px] lg:col-start-1 lg:row-start-1 lg:border-b-0 lg:border-r lg:p-7">
 					<a href="/" onclick="resetActiveCrawl()" class="inline-flex items-center" aria-label="Scout home">
@@ -276,7 +327,7 @@ templ Page(crawls []job.Crawl) {
 						</svg>
 					</a>
 				</header>
-				<main id="results" class="row-start-3 min-w-0 px-6 pb-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:px-10 lg:pb-12">
+				<main id="results" class="row-start-3 min-w-0 px-6 pb-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:px-10 lg:pb-12 lg:[&>section]:pt-20">
 					@ResultsEmptyState(crawls)
 				</main>
 				<aside onclick="resetFromActivityPanel(event)" class="row-start-2 border-b border-line bg-surface lg:col-start-1 lg:row-start-2 lg:border-b-0 lg:border-r">
@@ -313,6 +364,38 @@ templ Page(crawls []job.Crawl) {
 					<div class="flex min-h-12 flex-wrap items-center justify-end gap-4 border-t border-line px-6 py-3 sm:px-10">
 						<span class="type-content whitespace-nowrap text-ink/50"><kbd class="rounded-sm px-1.5 py-0.5 type-meta ring-1 ring-inset ring-ink/20">ctrl/⌘ + enter</kbd> submit</span>
 						<span class="type-content whitespace-nowrap text-ink/50"><kbd class="rounded-sm px-1.5 py-0.5 type-meta ring-1 ring-inset ring-ink/20">esc</kbd> close</span>
+					</div>
+				</div>
+			</dialog>
+			<dialog id="preset-panel" aria-labelledby="preset-heading" class="fixed inset-y-0 left-auto right-0 z-30 m-0 h-dvh max-h-none max-w-none overflow-hidden border-l border-zinc-700 bg-zinc-900 p-0 text-stone-100">
+				<div class="flex h-full flex-col">
+					<div class="flex shrink-0 items-center justify-between border-b border-zinc-700 px-6 py-5">
+						<h2 id="preset-heading" class="font-display text-[20px] font-medium leading-[1.2]">Crawler presets</h2>
+						<button type="button" onclick="closePresetPanel()" aria-label="Close presets" title="Close" autofocus class="grid size-9 place-items-center rounded-md text-stone-400 hover:bg-zinc-800 hover:text-white focus-visible:ring-2 focus-visible:ring-stone-400">
+							<svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+						</button>
+					</div>
+					<div class="min-h-0 flex-1 overflow-y-auto px-6">
+						if len(presets) == 0 {
+							<p class="py-6 text-stone-400">No presets configured.</p>
+						}
+						for index, item := range presets {
+							<form id={ "preset-form-" + strconv.Itoa(index) } hx-post="/api/presets/trigger" hx-target="find .form-errors" hx-swap="innerHTML" hx-sync="#crawl-list:queue all" hx-disable="find button[type=submit]" class="space-y-4 border-b border-zinc-700 py-6">
+								<input type="hidden" name="id" value={ item.ID }/>
+								<h3 class="min-w-0 break-words font-medium">{ item.Name }</h3>
+								<ul class="space-y-1 type-meta text-stone-400">
+									for _, domain := range item.Domains {
+										<li class="break-all">{ domain }</li>
+									}
+								</ul>
+								<button type="submit" class="relative flex min-h-10 items-center justify-center gap-2 rounded-md bg-stone-100 px-4 py-2 font-medium text-zinc-900 hover:bg-stone-200 focus-visible:ring-2 focus-visible:ring-stone-400 disabled:cursor-wait disabled:opacity-60">
+									<svg class="size-4 in-[.htmx-request]:invisible" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 2-10 12h9l-1 8 10-12h-9l1-8Z"/></svg>
+									<span class="in-[.htmx-request]:invisible">Run Preset</span>
+									<span class="absolute inset-0 hidden items-center justify-center in-[.htmx-request]:flex">Queuing...</span>
+								</button>
+								<div class="form-errors space-y-2 break-words" role="status" aria-live="polite"></div>
+							</form>
+						}
 					</div>
 				</div>
 			</dialog>
@@ -397,6 +480,13 @@ templ BatchCrawlResponse(crawls []job.Crawl, messages []string) {
 			}
 		</div>
 	}
+}
+
+templ PresetCrawlResponse(crawls []job.Crawl, messages []string) {
+	for _, message := range messages {
+		<p class="type-content text-red-300">{ message }</p>
+	}
+	@BatchCrawlResponse(crawls, nil)
 }
 
 templ ClearCrawlsResponse() {

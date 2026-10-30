@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestListenAddress(t *testing.T) {
 	tests := []struct {
@@ -20,5 +24,26 @@ func TestListenAddress(t *testing.T) {
 				t.Fatalf("listenAddress() = %q, want %q", got, test.want)
 			}
 		})
+	}
+}
+
+func TestLoadPresetsFromExplicitPath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "presets.json")
+	t.Setenv("SCOUT_PRESETS", path)
+	if _, err := loadPresets(); err == nil {
+		t.Fatal("explicit missing configuration must fail")
+	}
+	if err := os.WriteFile(path, []byte(`[{"id":"core","name":"Core","domains":["example.com"]}]`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	presets, err := loadPresets()
+	if err != nil || len(presets) != 1 || presets[0].ID != "core" {
+		t.Fatalf("presets=%v error=%v", presets, err)
+	}
+	if err := os.WriteFile(path, []byte(`not json`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadPresets(); err == nil {
+		t.Fatal("malformed configuration must fail")
 	}
 }
