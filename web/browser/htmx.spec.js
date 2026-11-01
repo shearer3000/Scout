@@ -82,7 +82,8 @@ test("running a preset disables repeat submission and updates activity without c
   await expect(panel).not.toContainText("2 domains");
   await expect(panel).toContainText("preset-a.example");
   const run = panel.getByRole("button", { name: /Run Preset/ });
-  await run.click();
+  await expect(run).toHaveClass(/preset-card.*rounded-lg bg-zinc-800.*hover:bg-zinc-700/);
+  await run.getByText("preset-a.example", { exact: true }).click();
   await received.promise;
   await expect(run).toBeDisabled();
   release.resolve();
@@ -129,6 +130,30 @@ test("preset errors stay in the panel and allow retry", async ({ page }) => {
   await expect(page.locator("#crawl-list")).toContainText("preset-a.example");
   await expect(page.locator("#crawl-list")).toContainText("preset-b.example");
   await expect(panel.getByRole("status")).toBeEmpty();
+});
+
+test("preset card plus stays below the domains and the card supports keyboard activation", async ({ page }) => {
+  await page.getByRole("button", { name: "Crawler presets", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Crawler presets" });
+  const card = panel.getByRole("button", { name: "Run Preset: Core Properties", exact: true });
+  await expect(card).toContainText("Core Properties");
+  await expect(card).toContainText("preset-b.example");
+  await expect(card.locator(".preset-add svg")).toHaveCount(1);
+  expect(await card.evaluate(element => {
+    const domains = element.querySelector(".preset-domains");
+    const plus = element.querySelector(".preset-add");
+    return Boolean(domains.compareDocumentPosition(plus) & Node.DOCUMENT_POSITION_FOLLOWING);
+  })).toBe(true);
+  await card.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".activity-item")).toHaveCount(5);
+  await expect(card).toBeEnabled();
+  await card.focus();
+  await page.keyboard.press("Space");
+  await expect(page.locator(".activity-item")).toHaveCount(7);
+  await expect(card).toBeEnabled();
+  await card.locator(".preset-add").click();
+  await expect(page.locator(".activity-item")).toHaveCount(9);
 });
 
 test("quick crawl receives focus on load and when returning home", async ({ page }) => {

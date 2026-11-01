@@ -10,6 +10,18 @@ import (
 	"scout/web/job"
 )
 
+func TestRedirectPanelColors(t *testing.T) {
+	var rendered bytes.Buffer
+	if err := RedirectPanel().Render(context.Background(), &rendered); err != nil {
+		t.Fatal(err)
+	}
+	body := rendered.String()
+	if !strings.Contains(body, "border-line bg-white p-0") ||
+		!strings.Contains(body, "rounded-md bg-white px-4 py-3 type-meta") {
+		t.Fatal("redirect panel and textarea must use white backgrounds")
+	}
+}
+
 func TestRedirectTableHasFourColumnsAndSafeErrors(t *testing.T) {
 	var rendered bytes.Buffer
 	if err := RedirectTable([]crawler.RedirectResult{

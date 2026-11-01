@@ -24,6 +24,20 @@ func TestPageLinksFavicon(t *testing.T) {
 	}
 }
 
+func TestPageRendersCompactSidebarActions(t *testing.T) {
+	var rendered bytes.Buffer
+	if err := Page(nil).Render(context.Background(), &rendered); err != nil {
+		t.Fatalf("render page: %v", err)
+	}
+	body := rendered.String()
+	if !strings.Contains(body, `<div class="mb-4 flex gap-2 lg:mb-9 lg:block lg:space-y-2">`) {
+		t.Fatal("sidebar actions must preserve the gaps between buttons")
+	}
+	if count := strings.Count(body, `lg:min-h-7 lg:w-full lg:py-0.5`); count != 3 {
+		t.Errorf("compact desktop sidebar button count = %d, want 3", count)
+	}
+}
+
 func TestPageRendersPixelLogo(t *testing.T) {
 	var rendered bytes.Buffer
 	if err := Page(nil).Render(context.Background(), &rendered); err != nil {
@@ -529,6 +543,16 @@ func TestCrawlRowRendersLifecycleControls(t *testing.T) {
 			}
 
 			body := rendered.String()
+			for _, want := range []string{
+				`hover:bg-neutral-200/60`,
+				`group-hover:bg-neutral-200/60`,
+				`active:bg-neutral-200/60`,
+				`aria-[current=true]:bg-neutral-200/60`,
+			} {
+				if !strings.Contains(body, want) {
+					t.Errorf("crawl row does not contain interaction background %q", want)
+				}
+			}
 			hasReplay := strings.Contains(body, `aria-label="Replay crawl"`)
 			if hasReplay != (status == job.StatusCompleted) {
 				t.Fatalf("status %q replay control = %t, want %t: %s", status, hasReplay, status == job.StatusCompleted, body)
@@ -545,7 +569,7 @@ func TestCrawlRowRendersLifecycleControls(t *testing.T) {
 				t.Fatalf("status %q stop control = %t, want %t", status, hasStop, active)
 			}
 			if active {
-				for _, want := range []string{`class="group relative"`, `group-hover:bg-neutral-100`, `bg-stone-200`, `hx-post="/crawls/crawl-1/cancel"`, `hx-target="#crawl-crawl-1"`, `hx-swap="outerHTML"`, `hx-disable="this"`, `class="pr-8"`} {
+				for _, want := range []string{`class="group relative"`, `bg-stone-200`, `hx-post="/crawls/crawl-1/cancel"`, `hx-target="#crawl-crawl-1"`, `hx-swap="outerHTML"`, `hx-disable="this"`, `class="pr-8"`} {
 					if !strings.Contains(body, want) {
 						t.Errorf("active crawl stop control does not contain %q: %s", want, body)
 					}

@@ -21,7 +21,7 @@ templ RedirectPanel() {
 			<form id="redirect-form" hx-post="/redirect-checks" hx-target="find .form-errors" hx-swap="innerHTML" hx-sync="#crawl-list:drop" hx-disable="find button[type=submit]" onkeydown="submitCrawlFormWithKeyboard(event, this)" class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-6">
 				<p id="redirect-help" class="text-ink/65">Paste up to 100 absolute HTTP or HTTPS URLs, one per line, as a JSON array, or as a quoted list with commas. A pass requires an initial 301 and a final 200; intermediate redirects are allowed. Invalid entries are included in the report.</p>
 				<label for="redirect-urls" class="font-medium">Redirect URLs</label>
-				<textarea id="redirect-urls" name="urls" required rows="14" maxlength="65536" aria-describedby="redirect-help" spellcheck="false" class="block min-h-64 w-full flex-1 resize-y rounded-md bg-surface px-4 py-3 type-meta text-ink shadow-sm ring-1 ring-inset ring-ink/15 outline-none focus:ring-2 focus:ring-inset focus:ring-action" placeholder="https://example.com/old-page"></textarea>
+				<textarea id="redirect-urls" name="urls" required rows="14" maxlength="65536" aria-describedby="redirect-help" spellcheck="false" class="block min-h-64 w-full flex-1 resize-y rounded-md bg-white px-4 py-3 type-meta text-ink shadow-sm ring-1 ring-inset ring-ink/15 outline-none focus:ring-2 focus:ring-inset focus:ring-action" placeholder="https://example.com/old-page"></textarea>
 				<div class="form-errors space-y-2 break-words" role="status" aria-live="polite"></div>
 				<div class="flex shrink-0 flex-wrap items-center justify-between gap-4">
 					<span class="type-meta text-ink/50">Ctrl/Cmd + Enter to submit</span>
