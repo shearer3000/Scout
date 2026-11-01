@@ -2,6 +2,7 @@ package job
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
@@ -20,6 +21,13 @@ const (
 
 type Status string
 
+type Kind string
+
+const (
+	KindCrawl         Kind = "crawl"
+	KindRedirectCheck Kind = "redirect-check"
+)
+
 const (
 	StatusQueued    Status = "queued"
 	StatusRunning   Status = "running"
@@ -29,17 +37,27 @@ const (
 )
 
 type Crawl struct {
-	ID        string
-	OwnerID   string
-	URL       string
-	Media     bool
-	Single    bool
-	Status    Status
-	Progress  crawler.Progress
-	Result    *crawler.CrawlResult
-	Error     string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID             string
+	OwnerID        string
+	Kind           Kind
+	URL            string
+	Media          bool
+	Single         bool
+	Status         Status
+	Progress       crawler.Progress
+	Result         *crawler.CrawlResult
+	Error          string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	RedirectInputs []crawler.RedirectInput
+	RedirectResult *crawler.RedirectCheckResult
+}
+
+func (crawl Crawl) Label() string {
+	if crawl.Kind == KindRedirectCheck {
+		return fmt.Sprintf("Redirect check: %d URLs", len(crawl.RedirectInputs))
+	}
+	return crawl.URL
 }
 
 type Store struct {
@@ -222,6 +240,12 @@ func (store *Store) Update(id string, update func(*Crawl)) bool {
 }
 
 func clone(crawl Crawl) Crawl {
+	crawl.RedirectInputs = append([]crawler.RedirectInput(nil), crawl.RedirectInputs...)
+	if crawl.RedirectResult != nil {
+		result := *crawl.RedirectResult
+		result.Rows = append([]crawler.RedirectResult(nil), result.Rows...)
+		crawl.RedirectResult = &result
+	}
 	if crawl.Result != nil {
 		result := *crawl.Result
 		result.Links = append([]crawler.LinkResult(nil), crawl.Result.Links...)

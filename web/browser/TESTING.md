@@ -17,3 +17,9 @@ Tests exercise unsuccessful responses, reordered navigation/polling, clearing
 history during requests, backlink retries and keyboard behaviour, filtering
 during pagination, partial batch submissions, and quick-crawl autofocus without
 interfering with modal focus or its keyboard shortcuts.
+
+Redirect-check tests cover drawer focus and dismissal, exclusive panels, quoted
+input with invalid fragments, one queue job per list, four-column results,
+issue highlighting, filtering by either URL, replay, submission errors, repeat
+submission prevention, and the 100-entry limit. Redirect reports are deterministic
+fixtures; the checker itself is exercised against local HTTP servers by Go tests.

@@ -17,11 +17,29 @@ type ResultsSummary struct {
 	FourXX    int
 	FiveXX    int
 	Duration  time.Duration
+	Passed    int
 }
 
 func Summarize(crawl Crawl) ResultsSummary {
 	summary := ResultsSummary{Crawl: crawl, HasResult: crawl.Result != nil}
 	summary.Result = nil
+	summary.RedirectInputs = append([]crawler.RedirectInput(nil), crawl.RedirectInputs...)
+	summary.RedirectResult = nil
+	if crawl.Kind == KindRedirectCheck {
+		summary.HasResult = crawl.RedirectResult != nil
+		if crawl.RedirectResult != nil {
+			summary.Checked = len(crawl.RedirectResult.Rows)
+			summary.Duration = crawl.RedirectResult.Duration
+			for _, row := range crawl.RedirectResult.Rows {
+				if row.Passed() {
+					summary.Passed++
+				} else {
+					summary.Warnings++
+				}
+			}
+		}
+		return summary
+	}
 	if crawl.Result != nil {
 		summary.Checked = len(crawl.Result.Links)
 		summary.Duration = crawl.Result.Duration

@@ -80,11 +80,21 @@ templ Page(crawls []job.Crawl, presets ...preset.CrawlerPreset) {
 					transition: transform 220ms ease, display 220ms allow-discrete;
 				}
 				#preset-panel[open] { transform: translateX(0); }
+				#redirect-panel {
+					width: min(52rem, calc(100vw - 2rem));
+					transform: translateX(100%);
+					transition: transform 220ms ease, display 220ms allow-discrete;
+				}
+				#redirect-panel[open] { transform: translateX(0); }
+				@media (min-width: 64rem) {
+					#redirect-panel { width: min(52rem, calc(100vw - 22rem)); }
+				}
 				@starting-style {
 					#preset-panel[open] { transform: translateX(100%); }
+					#redirect-panel[open] { transform: translateX(100%); }
 				}
 				@media (prefers-reduced-motion: reduce) {
-					#preset-panel, .app-shell, #preset-toggle { transition: none; }
+					#preset-panel, #redirect-panel, .app-shell, #preset-toggle { transition: none; }
 				}
 			</style>
 			<script>
@@ -96,6 +106,7 @@ templ Page(crawls []job.Crawl, presets ...preset.CrawlerPreset) {
 				const crawlVersions = new Map();
 				const stoppingCrawls = new Set();
 				function openCrawlModal() {
+					closeRedirectPanel(false);
 					closePresetPanel();
 					const modal = document.getElementById("crawl-modal");
 					modal.showModal();
@@ -109,6 +120,7 @@ templ Page(crawls []job.Crawl, presets ...preset.CrawlerPreset) {
 					if (panel.open) closePresetPanel();
 					else {
 						closeCrawlModal();
+						closeRedirectPanel(false);
 						document.body.classList.add("presets-open");
 						panel.show();
 						document.getElementById("preset-toggle").setAttribute("aria-expanded", "true");
@@ -122,6 +134,26 @@ templ Page(crawls []job.Crawl, presets ...preset.CrawlerPreset) {
 					const toggle = document.getElementById("preset-toggle");
 					toggle.setAttribute("aria-expanded", "false");
 					toggle.focus({ preventScroll: true });
+				}
+				function toggleRedirectPanel() {
+					const panel = document.getElementById("redirect-panel");
+					if (panel.open) {
+						closeRedirectPanel();
+						return;
+					}
+					closeCrawlModal();
+					closePresetPanel();
+					panel.show();
+					document.getElementById("redirect-toggle").setAttribute("aria-expanded", "true");
+					document.getElementById("redirect-urls").focus();
+				}
+				function closeRedirectPanel(restoreFocus = true) {
+					const panel = document.getElementById("redirect-panel");
+					if (!panel.open) return;
+					panel.close();
+					const toggle = document.getElementById("redirect-toggle");
+					toggle.setAttribute("aria-expanded", "false");
+					if (restoreFocus) toggle.focus({ preventScroll: true });
 				}
 				function submitCrawlFormWithKeyboard(event, form) {
 					if (event.key !== "Enter" || (!event.ctrlKey && !event.metaKey) || event.isComposing) return;
@@ -265,6 +297,10 @@ templ Page(crawls []job.Crawl, presets ...preset.CrawlerPreset) {
 						form.elements.url.value = event.detail.failed.join(form.id === "crawl-form" ? "\n" : ", ");
 					}
 				});
+				document.addEventListener("redirectCheckQueued", function () {
+					document.getElementById("redirect-form").reset();
+					closeRedirectPanel();
+				});
 				document.addEventListener("keydown", function (event) {
 					const modal = document.getElementById("crawl-modal");
 					if (event.ctrlKey && event.key.toLowerCase() === "k") {
@@ -273,6 +309,9 @@ templ Page(crawls []job.Crawl, presets ...preset.CrawlerPreset) {
 					} else if (event.key === "Escape" && modal.open) {
 						event.preventDefault();
 						closeCrawlModal();
+					} else if (event.key === "Escape" && document.getElementById("redirect-panel").open) {
+						event.preventDefault();
+						closeRedirectPanel();
 					} else if (event.key === "Escape" && document.getElementById("preset-panel").open) {
 						event.preventDefault();
 						closePresetPanel();
@@ -338,6 +377,10 @@ templ Page(crawls []job.Crawl, presets ...preset.CrawlerPreset) {
 								<span>New crawl</span>
 								<kbd class="ml-auto rounded bg-transparent px-1.5 py-0.5 type-meta font-medium text-ink/60 opacity-0 ring-1 ring-inset ring-ink/15 transition-opacity group-hover:opacity-100">Ctrl+K</kbd>
 							</button>
+							<button id="redirect-toggle" type="button" onclick="toggleRedirectPanel()" aria-controls="redirect-panel" aria-expanded="false" aria-haspopup="dialog" class="flex min-h-[38px] w-auto items-center gap-1.5 rounded-[5px] border border-transparent bg-transparent px-[11px] py-[9px] text-left type-content font-medium text-ink hover:border-[#e0e0e0] hover:bg-[#e0e0e0] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 lg:w-full">
+								<svg class="size-4 shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h12l-3-3"/><path d="m13 10 3-3"/><path d="M20 17H8l3 3"/><path d="m11 14-3 3"/></svg>
+								<span>Check redirects</span>
+							</button>
 							<button type="button" hx-delete="/crawls" hx-target="#crawl-list" hx-swap="innerHTML" hx-sync="#crawl-list:queue all" hx-disable="this" class="flex min-h-[38px] w-auto items-center gap-1.5 rounded-[5px] border border-transparent px-[11px] py-[9px] text-left type-content font-medium text-ink/70 hover:bg-stone-200 hover:text-danger active:bg-stone-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 lg:w-full">
 								<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M19 6l-1 14c-.1 1-1 2-2 2H8c-1 0-1.9-1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
 								<span>Clear history</span>
@@ -399,6 +442,7 @@ templ Page(crawls []job.Crawl, presets ...preset.CrawlerPreset) {
 					</div>
 				</div>
 			</dialog>
+			@RedirectPanel()
 		</body>
 	</html>
 }
@@ -449,7 +493,9 @@ templ ResultsEmptyState(crawls []job.Crawl) {
 				</div>
 				<datalist id="recent-urls">
 					for _, crawl := range crawls {
-						<option value={ crawl.URL }></option>
+						if crawl.Kind != job.KindRedirectCheck {
+							<option value={ crawl.URL }></option>
+						}
 					}
 				</datalist>
 				<input name="media" type="checkbox" hidden/>
@@ -504,7 +550,7 @@ templ CrawlRow(crawl job.Crawl) {
 	<div id={ "crawl-" + crawl.ID } data-crawl-id={ crawl.ID } class="group relative" { pollingAttributes(crawl)... }>
 		<button type="button" id={ "select-" + crawl.ID } data-crawl-id={ crawl.ID } hx-sync="#results:replace" class="activity-item block w-full rounded-[5px] border border-transparent bg-transparent px-[11px] py-3 text-left transition-colors duration-150 hover:bg-neutral-100 group-hover:bg-neutral-100 aria-[current=true]:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25" hx-get={ "/crawls/" + url.PathEscape(crawl.ID) + "/results" } hx-target="#results" hx-swap="innerHTML">
 			<span class="flex items-center justify-between gap-3">
-				<span class="min-w-0 truncate type-content font-medium">{ displayHost(crawl.URL) }</span>
+				<span class="min-w-0 truncate type-content font-medium">{ activityLabel(crawl) }</span>
 				<span class="flex h-5 w-6 shrink-0 items-center justify-center">
 				if crawl.Status == job.StatusQueued || crawl.Status == job.StatusRunning {
 					<span class="relative flex size-2 shrink-0" title={ string(crawl.Status) }>
@@ -528,11 +574,11 @@ templ CrawlRow(crawl job.Crawl) {
 			</span>
 		</button>
 		if crawl.Status == job.StatusQueued || crawl.Status == job.StatusRunning {
-			<button type="button" hx-sync="#crawl-list:queue all" aria-label="Stop crawl" title="Stop crawl" class="stop-crawl absolute bottom-2 right-3 grid size-6 place-items-center rounded-md bg-stone-200 text-ink/45 hover:bg-stone-300 hover:text-ink active:bg-stone-400 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 disabled:cursor-wait disabled:opacity-50" hx-post={ "/crawls/" + url.PathEscape(crawl.ID) + "/cancel" } hx-target={ "#crawl-" + crawl.ID } hx-swap="outerHTML" hx-disable="this">
+			<button type="button" hx-sync="#crawl-list:queue all" aria-label={ jobActionLabel(crawl, "Stop") } title={ jobActionLabel(crawl, "Stop") } class="stop-crawl absolute bottom-2 right-3 grid size-6 place-items-center rounded-md bg-stone-200 text-ink/45 hover:bg-stone-300 hover:text-ink active:bg-stone-400 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 disabled:cursor-wait disabled:opacity-50" hx-post={ "/crawls/" + url.PathEscape(crawl.ID) + "/cancel" } hx-target={ "#crawl-" + crawl.ID } hx-swap="outerHTML" hx-disable="this">
 				<svg class="size-3.5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"></rect></svg>
 			</button>
 		} else if crawl.Status == job.StatusCompleted {
-			<button type="button" hx-sync="#crawl-list:drop" aria-label="Replay crawl" title="Replay crawl" class="absolute bottom-2 right-3 grid size-6 place-items-center rounded-md text-ink/45 hover:bg-stone-300 hover:text-ink active:bg-stone-400 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 disabled:cursor-wait disabled:opacity-50" hx-post={ "/crawls/" + url.PathEscape(crawl.ID) + "/replay" } hx-target="#crawl-list" hx-swap="afterbegin" hx-disable="this">
+			<button type="button" hx-sync="#crawl-list:drop" aria-label={ jobActionLabel(crawl, "Replay") } title={ jobActionLabel(crawl, "Replay") } class="absolute bottom-2 right-3 grid size-6 place-items-center rounded-md text-ink/45 hover:bg-stone-300 hover:text-ink active:bg-stone-400 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 disabled:cursor-wait disabled:opacity-50" hx-post={ "/crawls/" + url.PathEscape(crawl.ID) + "/replay" } hx-target="#crawl-list" hx-swap="afterbegin" hx-disable="this">
 				<svg class="size-3.5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-15 6.7L3 16"></path><path d="M8 16H3v5"></path></svg>
 			</button>
 		}
@@ -588,7 +634,13 @@ templ CrawlSummary(crawl job.ResultsSummary) {
 				<input id={ "filter-all-" + crawl.ID } name="view" value="all" type="radio" checked?={ crawl.Warnings == 0 } hx-get={ resultRowsPath(crawl.ID) } hx-trigger="change" class="filter-all result-filter peer/all sr-only"/>
 				<label for={ "filter-all-" + crawl.ID } class="cursor-pointer rounded-md px-3 py-1.5 type-content font-medium text-[#777] peer-not-checked/all:hover:bg-neutral-100 peer-checked/all:bg-neutral-100 peer-checked/all:text-ink peer-focus-visible/all:outline-2 peer-focus-visible/all:outline-offset-2 peer-focus-visible/all:outline-[#555]">All</label>
 				<input id={ "filter-warnings-" + crawl.ID } name="view" value="warnings" type="radio" checked?={ crawl.Warnings > 0 } hx-get={ resultRowsPath(crawl.ID) } hx-trigger="change" class="filter-warnings result-filter peer/warnings sr-only"/>
-				<label for={ "filter-warnings-" + crawl.ID } class="cursor-pointer rounded-md px-3 py-1.5 type-content font-medium text-[#777] peer-not-checked/warnings:hover:bg-neutral-100 peer-checked/warnings:bg-amber-400 peer-checked/warnings:text-black peer-focus-visible/warnings:outline-2 peer-focus-visible/warnings:outline-offset-2 peer-focus-visible/warnings:outline-[#555]">Warnings only</label>
+				<label for={ "filter-warnings-" + crawl.ID } class="cursor-pointer rounded-md px-3 py-1.5 type-content font-medium text-[#777] peer-not-checked/warnings:hover:bg-neutral-100 peer-checked/warnings:bg-amber-400 peer-checked/warnings:text-black peer-focus-visible/warnings:outline-2 peer-focus-visible/warnings:outline-offset-2 peer-focus-visible/warnings:outline-[#555]">
+					if crawl.Kind == job.KindRedirectCheck {
+						Issues only
+					} else {
+						Warnings only
+					}
+				</label>
 			</fieldset>
 			<div class="relative w-full sm:w-64">
 				<svg class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink/40" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
@@ -747,6 +799,20 @@ func displayHost(rawURL string) string {
 		return rawURL
 	}
 	return parsed.Host
+}
+
+func activityLabel(crawl job.Crawl) string {
+	if crawl.Kind == job.KindRedirectCheck {
+		return crawl.Label()
+	}
+	return displayHost(crawl.URL)
+}
+
+func jobActionLabel(crawl job.Crawl, action string) string {
+	if crawl.Kind == job.KindRedirectCheck {
+		return action + " redirect check"
+	}
+	return action + " crawl"
 }
 
 func shortCrawlID(id string) string {

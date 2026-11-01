@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,6 +55,33 @@ func TestBrowserFixture(t *testing.T) {
 			}
 		}
 		handler.ServeHTTP(w, r)
+		if cookie, err := r.Cookie(sessionCookieName); err == nil {
+			for _, check := range jobs.ListFor(cookie.Value) {
+				if check.Kind != job.KindRedirectCheck || check.Status != job.StatusQueued {
+					continue
+				}
+				rows := make([]crawler.RedirectResult, len(check.RedirectInputs))
+				for index, input := range check.RedirectInputs {
+					row := crawler.RedirectResult{RedirectInput: input, Error: input.Error}
+					if row.Error == "" {
+						row.InitialStatus, row.FinalStatus = 301, 200
+						row.FinalURL = input.URL + "-landing"
+						if strings.Contains(input.URL, "/temporary") {
+							row.InitialStatus = 302
+						}
+						if strings.Contains(input.URL, "/missing") {
+							row.FinalStatus = 404
+						}
+					}
+					rows[index] = row
+				}
+				jobs.Update(check.ID, func(stored *job.Crawl) {
+					stored.Status = job.StatusCompleted
+					stored.Progress = crawler.Progress{Checked: len(rows), Found: len(rows)}
+					stored.RedirectResult = &crawler.RedirectCheckResult{Rows: rows, Duration: time.Millisecond}
+				})
+			}
+		}
 	})
 	t.Logf("Browser fixture listening on %s", address)
 	if err := http.Serve(listener, fixture); err != nil {

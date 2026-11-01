@@ -1,0 +1,116 @@
+package views
+
+import (
+	"net/url"
+	"strconv"
+
+	templpkg "github.com/a-h/templ"
+	"scout/crawler"
+	"scout/web/job"
+)
+
+templ RedirectPanel() {
+	<dialog id="redirect-panel" aria-labelledby="redirect-heading" class="fixed inset-y-0 left-auto right-0 z-30 m-0 h-dvh max-h-none max-w-none overflow-hidden border-l border-line bg-white p-0 text-ink shadow-xl">
+		<div class="flex h-full flex-col">
+			<div class="flex shrink-0 items-center justify-between border-b border-line px-6 py-5">
+				<h2 id="redirect-heading" class="font-display text-[24px] font-medium leading-[1.2]">Check redirects</h2>
+				<button type="button" onclick="closeRedirectPanel()" aria-label="Close redirect checks" title="Close" class="grid size-9 place-items-center rounded-md text-ink/55 hover:bg-stone-200 hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/25">
+					<svg class="size-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="M6 6 18 18"/></svg>
+				</button>
+			</div>
+			<form id="redirect-form" hx-post="/redirect-checks" hx-target="find .form-errors" hx-swap="innerHTML" hx-sync="#crawl-list:drop" hx-disable="find button[type=submit]" onkeydown="submitCrawlFormWithKeyboard(event, this)" class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-6">
+				<p id="redirect-help" class="text-ink/65">Paste up to 100 absolute HTTP or HTTPS URLs, one per line, as a JSON array, or as a quoted list with commas. A pass requires an initial 301 and a final 200; intermediate redirects are allowed. Invalid entries are included in the report.</p>
+				<label for="redirect-urls" class="font-medium">Redirect URLs</label>
+				<textarea id="redirect-urls" name="urls" required rows="14" maxlength="65536" aria-describedby="redirect-help" spellcheck="false" class="block min-h-64 w-full flex-1 resize-y rounded-md bg-surface px-4 py-3 type-meta text-ink shadow-sm ring-1 ring-inset ring-ink/15 outline-none focus:ring-2 focus:ring-inset focus:ring-action" placeholder="https://example.com/old-page"></textarea>
+				<div class="form-errors space-y-2 break-words" role="status" aria-live="polite"></div>
+				<div class="flex shrink-0 flex-wrap items-center justify-between gap-4">
+					<span class="type-meta text-ink/50">Ctrl/Cmd + Enter to submit</span>
+					<button type="submit" aria-label="Submit redirect check" aria-keyshortcuts="Control+Enter Meta+Enter" class="relative min-h-10 rounded-md bg-action px-5 py-2 font-medium text-white hover:bg-action/90 focus-visible:ring-2 focus-visible:ring-ink/25 disabled:cursor-wait disabled:opacity-60">
+						<span class="in-[.htmx-request]:invisible">Check redirects</span>
+						<span class="absolute inset-0 hidden items-center justify-center in-[.htmx-request]:flex">Queuing...</span>
+					</button>
+				</div>
+			</form>
+		</div>
+	</dialog>
+}
+
+templ RedirectResults(check job.ResultsSummary) {
+	<section aria-labelledby="results-heading" data-crawl-id={ check.ID } class="results-filter pt-12">
+		<h1 id="results-heading" class="mb-3 font-display text-[26px] font-medium leading-[1.2]">Redirect check results</h1>
+		<div class="w-full min-w-0 rounded-lg bg-neutral-200/60 px-5 py-3 sm:px-6">
+			<p class="flex flex-wrap items-center gap-x-3 gap-y-1">
+				<span class="type-meta text-ink/60" title={ check.ID }>{ shortCrawlID(check.ID) }</span>
+				<span class="font-medium">{ check.Label() }</span>
+				<span class={ resultStatusClass(check.Crawl) }>{ string(check.Status) }</span>
+			</p>
+			if check.Status == job.StatusCompleted && check.HasResult {
+				<dl class="mt-4 grid grid-cols-2 gap-y-3 sm:grid-cols-4">
+					@Metric("Checked", strconv.Itoa(check.Checked), false)
+					@Metric("Passed", strconv.Itoa(check.Passed), false)
+					@Metric("Issues", strconv.Itoa(check.Warnings), check.Warnings > 0)
+					@Metric("Duration", formatDuration(check.Duration), false)
+				</dl>
+			}
+		</div>
+		<p class="mt-4 text-ink/60">The 301 flag describes the first response. A pass requires an initial 301 and a final 200.</p>
+		if check.Status == job.StatusQueued || check.Status == job.StatusRunning {
+			<div class="py-8" hx-get={ "/crawls/" + url.PathEscape(check.ID) + "/results" } hx-trigger="every 1s" hx-target="#results" hx-swap="innerHTML" hx-sync="#results:drop">
+				<div class="mb-3 flex justify-between type-meta"><span>Checking redirects</span><span class="text-ink/50">{ strconv.Itoa(check.Progress.Checked) } / { strconv.Itoa(len(check.RedirectInputs)) } checked</span></div>
+				<div class="h-1 overflow-hidden rounded-full bg-neutral-200"><div class="h-full rounded-full bg-action transition-all" style={ "width:" + progressPercent(check.Crawl) + "%" }></div></div>
+			</div>
+		}
+		if check.Status == job.StatusFailed {
+			<p role="alert" class="mt-8 rounded-md bg-danger/15 p-4 text-danger">Redirect check incomplete: { check.Error }</p>
+		}
+		if check.Status == job.StatusCancelled {
+			<p class="mt-8 text-ink/60">Redirect check cancelled. { strconv.Itoa(check.Progress.Checked) } entries processed; no complete report is available.</p>
+		}
+		if check.Status == job.StatusCompleted && check.HasResult {
+			@CrawlSummary(check)
+			<div id="result-list" hx-get={ resultRowsURL(check.ID, defaultResultView(check), "", 1) } hx-trigger="load" hx-swap="innerHTML" hx-sync="closest .results-filter:replace"></div>
+		}
+	</section>
+}
+
+templ RedirectTable(rows []crawler.RedirectResult) {
+	<div class="overflow-x-auto pt-5">
+		<table class="w-full min-w-[42rem] border-collapse text-left type-content" aria-label="Redirect check results">
+			<thead class="border-b border-line type-meta text-ink/50">
+				<tr><th class="w-1/3 pb-3 pr-4 font-normal">URL</th><th class="whitespace-nowrap pb-3 pr-4 font-normal">301?</th><th class="w-1/3 pb-3 pr-4 font-normal">Final landing URL</th><th class="pb-3 font-normal">HTTP status</th></tr>
+			</thead>
+			<tbody>
+				for _, row := range rows {
+					<tr class={ redirectRowClass(row) } data-warning={ strconv.FormatBool(!row.Passed()) }>
+						<td class="break-all py-3 pr-4">
+							if row.RedirectInput.Error == "" {
+								<a href={ templpkg.URL(row.URL) } target="_blank" rel="noreferrer" class="underline decoration-ink/20 underline-offset-2">{ row.URL }</a>
+							} else {
+								<span>{ row.URL }</span>
+							}
+						</td>
+						<td class="whitespace-nowrap py-3 pr-4 type-meta">{ crawler.RedirectInitialStatus(row) }</td>
+						<td class="break-all py-3 pr-4">
+							if row.FinalURL != "" {
+								<a href={ templpkg.URL(row.FinalURL) } target="_blank" rel="noreferrer" class="underline decoration-ink/20 underline-offset-2">{ row.FinalURL }</a>
+							} else {
+								<span aria-label="No final destination">-</span>
+							}
+						</td>
+						<td class="break-words py-3 type-meta">{ crawler.RedirectFinalStatus(row) }</td>
+					</tr>
+				}
+				if len(rows) == 0 {
+					<tr><td colspan="4" class="py-6 text-ink/60">No matching redirect checks.</td></tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+func redirectRowClass(row crawler.RedirectResult) string {
+	if !row.Passed() {
+		return "redirect-result border-b border-line bg-amber-50 text-amber-900"
+	}
+	return "redirect-result border-b border-line"
+}

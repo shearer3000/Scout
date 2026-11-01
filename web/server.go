@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode"
 
+	"scout/crawler"
 	"scout/web/job"
 	"scout/web/preset"
 	"scout/web/views"
@@ -23,6 +24,7 @@ import (
 
 type enqueuer interface {
 	Enqueue(id string, rawURL string, media bool, single bool) bool
+	EnqueueRedirectCheck(id string, inputs []crawler.RedirectInput) bool
 	Cancel(id string)
 }
 
@@ -59,6 +61,7 @@ func NewServer(jobs *job.Store, runner enqueuer, logger *slog.Logger, options ..
 	mux.Handle("GET /favicon.svg", http.FileServerFS(assets))
 	mux.HandleFunc("GET /{$}", server.index)
 	mux.HandleFunc("POST /crawls", server.createCrawl)
+	mux.HandleFunc("POST /redirect-checks", server.createRedirectCheck)
 	mux.HandleFunc("POST /crawls/batch", server.createCrawls)
 	mux.HandleFunc("POST /api/presets/trigger", server.triggerPreset)
 	mux.HandleFunc("POST /crawls/{id}/replay", server.replayCrawl)
@@ -148,7 +151,11 @@ func (server *Server) replayCrawl(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	server.startCrawl(w, r, source.URL, source.Media, source.Single)
+	if source.Kind == job.KindRedirectCheck {
+		server.startRedirectCheck(w, r, source.RedirectInputs, false)
+	} else {
+		server.startCrawl(w, r, source.URL, source.Media, source.Single)
+	}
 }
 
 func (server *Server) cancelCrawl(w http.ResponseWriter, r *http.Request) {
@@ -227,21 +234,23 @@ func (server *Server) startCrawl(w http.ResponseWriter, r *http.Request, rawURL 
 }
 
 func (server *Server) queueCrawl(r *http.Request, rawURL string, media bool, single bool) (job.Crawl, int, string) {
+	return server.queueJob(r, job.Crawl{Kind: job.KindCrawl, URL: rawURL, Media: media, Single: single})
+}
+
+func (server *Server) queueJob(r *http.Request, crawl job.Crawl) (job.Crawl, int, string) {
 	now := time.Now().UTC()
-	crawl := job.Crawl{
-		ID:        uuid.NewString(),
-		OwnerID:   sessionID(r),
-		URL:       rawURL,
-		Media:     media,
-		Single:    single,
-		Status:    job.StatusQueued,
-		CreatedAt: now,
-		UpdatedAt: now,
-	}
+	crawl.ID, crawl.OwnerID = uuid.NewString(), sessionID(r)
+	crawl.Status, crawl.CreatedAt, crawl.UpdatedAt = job.StatusQueued, now, now
 	if !server.jobs.Create(crawl) {
 		return job.Crawl{}, http.StatusTooManyRequests, "Crawl capacity reached. Clear old crawls or try again later."
 	}
-	if !server.runner.Enqueue(crawl.ID, crawl.URL, crawl.Media, crawl.Single) {
+	var queued bool
+	if crawl.Kind == job.KindRedirectCheck {
+		queued = server.runner.EnqueueRedirectCheck(crawl.ID, crawl.RedirectInputs)
+	} else {
+		queued = server.runner.Enqueue(crawl.ID, crawl.URL, crawl.Media, crawl.Single)
+	}
+	if !queued {
 		server.jobs.Update(crawl.ID, func(crawl *job.Crawl) {
 			crawl.Status = job.StatusFailed
 			crawl.Error = "The crawl queue is full."
@@ -274,7 +283,11 @@ func (server *Server) getCrawlResults(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	server.render(w, r, http.StatusOK, views.CrawlResults(crawl))
+	if crawl.Kind == job.KindRedirectCheck {
+		server.render(w, r, http.StatusOK, views.RedirectResults(crawl))
+	} else {
+		server.render(w, r, http.StatusOK, views.CrawlResults(crawl))
+	}
 }
 
 func (server *Server) getResultRows(w http.ResponseWriter, r *http.Request) {
@@ -292,6 +305,24 @@ func (server *Server) getResultRows(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Invalid results page", http.StatusBadRequest)
 			return
 		}
+	}
+	summary, exists := server.jobs.SummaryFor(sessionID(r), r.PathValue("id"))
+	if !exists {
+		http.NotFound(w, r)
+		return
+	}
+	if summary.Kind == job.KindRedirectCheck {
+		if page != 1 {
+			http.Error(w, "Invalid redirect results page", http.StatusBadRequest)
+			return
+		}
+		rows, exists := server.jobs.RedirectResultsFor(sessionID(r), r.PathValue("id"), view == "warnings", query.Get("q"))
+		if !exists {
+			http.NotFound(w, r)
+			return
+		}
+		server.render(w, r, http.StatusOK, views.RedirectTable(rows))
+		return
 	}
 	results, exists := server.jobs.ResultsFor(sessionID(r), r.PathValue("id"), view == "warnings", query.Get("q"), page)
 	if !exists {

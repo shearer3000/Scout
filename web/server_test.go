@@ -23,11 +23,12 @@ func sessionRequest(ownerID, method, path string) *http.Request {
 }
 
 type recordingEnqueuer struct {
-	id     string
-	url    string
-	media  bool
-	single bool
-	calls  int
+	id        string
+	url       string
+	media     bool
+	single    bool
+	calls     int
+	redirects []crawler.RedirectInput
 }
 
 func TestFavicon(t *testing.T) {
@@ -75,6 +76,13 @@ func (queue *recordingEnqueuer) Enqueue(id string, rawURL string, media bool, si
 }
 
 func (*recordingEnqueuer) Cancel(string) {}
+
+func (queue *recordingEnqueuer) EnqueueRedirectCheck(id string, inputs []crawler.RedirectInput) bool {
+	queue.id = id
+	queue.redirects = append([]crawler.RedirectInput(nil), inputs...)
+	queue.calls++
+	return true
+}
 
 func TestCreateCrawlReturnsAcceptedTemplFragment(t *testing.T) {
 	jobs := job.NewStore()

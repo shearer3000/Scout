@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"scout/crawler"
 	"scout/web/job"
 )
 
@@ -65,6 +66,8 @@ func TestBatchCrawls(t *testing.T) {
 type fullEnqueuer struct{}
 
 func (fullEnqueuer) Enqueue(string, string, bool, bool) bool { return false }
+
+func (fullEnqueuer) EnqueueRedirectCheck(string, []crawler.RedirectInput) bool { return false }
 
 func (fullEnqueuer) Cancel(string) {}
 

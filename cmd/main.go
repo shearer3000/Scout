@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"os/signal"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,6 +18,12 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "check-redirects" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		code := runRedirectCheckCLI(ctx, os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
+	}
 	media := flag.Bool("media", false, "include common media and document URLs (pdf/images/video/audio) in results")
 	single := flag.Bool("single", false, "crawl the provided URL and check only links discovered on that page (no deeper traversal)")
 	list := flag.Bool("list", false, "show all links, not just warning links")
@@ -25,6 +32,7 @@ func main() {
 	showProgress := flag.Bool("progress", true, "show live crawl progress on stderr")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: scout [--media] [--single] [--list] [--sitemap | --scrape] [--progress=false] <url>")
+		fmt.Fprintln(os.Stderr, "       scout check-redirects [--file <path> | --file -] [--progress=false]")
 		flag.PrintDefaults()
 	}
 	flag.CommandLine.Parse(os.Args[1:])
