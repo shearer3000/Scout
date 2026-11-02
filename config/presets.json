@@ -12,5 +12,15 @@
       "metalcraft.live.terabyte.co.nz",
       "akaranatimbers.live.terabyte.co.nz"
     ]
+  },
+  {
+    "id": "tainui-tgh",
+    "name": "Tainui (TGH)",
+    "domains": [
+      "tgholdings-master.test.terabyte.co.nz",
+      "tgholdings-superhub-master.test.terabyte.co.nz",
+      "tgholdings-inland-master.test.terabyte.co.nz",
+      "tgholdings-energy-master.test.terabyte.co.nz"
+    ]
   }
 ]
