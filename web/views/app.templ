@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	templpkg "github.com/a-h/templ"
@@ -93,6 +94,13 @@ templ Page(crawls []job.Crawl, presets ...preset.CrawlerPreset) {
 					#preset-panel[open] { transform: translateX(100%); }
 					#redirect-panel[open] { transform: translateX(100%); }
 				}
+				.preset-domains-inline {
+					display: none;
+				}
+				@media (hover: none) {
+					#preset-preview { display: none !important; }
+					.preset-domains-inline { display: block; }
+				}
 				@media (prefers-reduced-motion: reduce) {
 					#preset-panel, #redirect-panel, .app-shell, #preset-toggle { transition: none; }
 				}
@@ -129,11 +137,46 @@ templ Page(crawls []job.Crawl, presets ...preset.CrawlerPreset) {
 				function closePresetPanel() {
 					const panel = document.getElementById("preset-panel");
 					if (!panel.open) return;
+					hidePresetPreview();
 					panel.close();
 					document.body.classList.remove("presets-open");
 					const toggle = document.getElementById("preset-toggle");
 					toggle.setAttribute("aria-expanded", "false");
 					toggle.focus({ preventScroll: true });
+				}
+				function showPresetPreview(card) {
+					const panel = document.getElementById("preset-panel");
+					const preview = document.getElementById("preset-preview");
+					if (!panel?.open || !preview) return;
+					const source = card.querySelector(".preset-domains");
+					if (!source) return;
+					preview.querySelector(".preset-preview-name").textContent = card.querySelector(".preset-name")?.textContent || "";
+					const groupSource = card.querySelector(".preset-group");
+					const groupTarget = preview.querySelector(".preset-preview-group");
+					if (groupSource) {
+						groupTarget.textContent = groupSource.textContent;
+						groupTarget.className = "preset-preview-group " + groupSource.className;
+						groupTarget.hidden = false;
+					} else {
+						groupTarget.textContent = "";
+						groupTarget.hidden = true;
+					}
+					const list = preview.querySelector(".preset-preview-domains");
+					list.replaceChildren();
+					source.querySelectorAll(".preset-domain").forEach((node) => {
+						const item = document.createElement("div");
+						item.className = "break-all";
+						item.textContent = node.textContent;
+						list.appendChild(item);
+					});
+					preview.hidden = false;
+				}
+				function hidePresetPreview() {
+					const preview = document.getElementById("preset-preview");
+					if (preview) preview.hidden = true;
+				}
+				function handlePresetListFocusOut(event) {
+					if (!event.currentTarget.contains(event.relatedTarget)) hidePresetPreview();
 				}
 				function toggleRedirectPanel() {
 					const panel = document.getElementById("redirect-panel");
@@ -418,30 +461,44 @@ templ Page(crawls []job.Crawl, presets ...preset.CrawlerPreset) {
 							<svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
 						</button>
 					</div>
-					<div class="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 pb-6">
+					<div id="preset-list" onmouseleave="hidePresetPreview()" onfocusout="handlePresetListFocusOut(event)" onscroll="hidePresetPreview()" class="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 pb-6">
 						if len(presets) == 0 {
 							<p class="py-6 text-stone-400">No presets configured.</p>
 						}
 						for index, item := range presets {
 							<form id={ "preset-form-" + strconv.Itoa(index) } hx-post="/api/presets/trigger" hx-target="find .form-errors" hx-swap="innerHTML" hx-sync="#crawl-list:queue all" hx-disable="find button[type=submit]" class="space-y-2">
 								<input type="hidden" name="id" value={ item.ID }/>
-								<button type="submit" aria-label={ "Run Preset: " + item.Name } aria-describedby={ "preset-domains-" + strconv.Itoa(index) } class="preset-card block w-full space-y-4 rounded-lg bg-zinc-800 p-4 text-left text-white hover:bg-zinc-700 focus-visible:ring-2 focus-visible:ring-stone-400 disabled:cursor-wait disabled:opacity-60">
-									<span class="block min-w-0 break-words font-medium">{ item.Name }</span>
-									<span id={ "preset-domains-" + strconv.Itoa(index) } class="preset-domains block space-y-1 type-meta">
-										for _, domain := range item.Domains {
-											<span class="block break-all">{ domain }</span>
-										}
-									</span>
-									<span class="flex items-center gap-2">
-										<span class="preset-add grid size-7 place-items-center rounded-md bg-zinc-400 text-ink in-[.htmx-request]:invisible" aria-hidden="true">
-											<svg class="size-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+								<button type="submit" aria-label={ presetActionLabel(item) } aria-describedby={ "preset-domains-" + strconv.Itoa(index) } onmouseenter="showPresetPreview(this)" onfocus="showPresetPreview(this)" class="preset-card block w-full rounded-lg bg-zinc-800 p-4 text-left text-white hover:bg-zinc-700 focus-visible:ring-2 focus-visible:ring-stone-400 disabled:cursor-wait disabled:opacity-60">
+									<span class="preset-header flex items-center justify-between gap-3">
+										<span class="flex min-w-0 flex-wrap items-center gap-2">
+											<span class="preset-name min-w-0 break-words font-medium">{ item.Name }</span>
+											if item.Group != "" {
+												<span class={ "preset-group inline-flex shrink-0 items-center rounded px-1.5 py-0.5 type-meta " + presetGroupBadgeClass(item.Group) }>{ item.Group }</span>
+											}
 										</span>
-										<span class="hidden type-meta in-[.htmx-request]:block">Queuing...</span>
+										<span class="flex shrink-0 items-center gap-2">
+											<span class="hidden type-meta text-stone-300 in-[.htmx-request]:block">Queuing...</span>
+											<span class="preset-add grid size-7 place-items-center rounded-md bg-zinc-400 text-ink in-[.htmx-request]:hidden" aria-hidden="true">
+												<svg class="size-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+											</span>
+										</span>
+									</span>
+									<span id={ "preset-domains-" + strconv.Itoa(index) } class="preset-domains preset-domains-inline space-y-1 pt-3 type-meta text-stone-300">
+										for _, domain := range item.Domains {
+											<span class="preset-domain block break-all">{ domain }</span>
+										}
 									</span>
 								</button>
 								<div class="form-errors space-y-2 break-words" role="status" aria-live="polite"></div>
 							</form>
 						}
+					</div>
+					<div id="preset-preview" hidden aria-hidden="true" class="mx-6 mb-6 shrink-0 rounded-lg bg-zinc-950/70 p-4 text-stone-100">
+						<div class="mb-2 flex flex-wrap items-center gap-2">
+							<span class="preset-preview-name min-w-0 break-words font-medium text-white"></span>
+							<span class="preset-preview-group" hidden></span>
+						</div>
+						<div class="preset-preview-domains max-h-56 space-y-1 overflow-y-auto type-meta text-stone-300"></div>
 					</div>
 				</div>
 			</dialog>
@@ -915,4 +972,20 @@ func defaultResultView(crawl job.ResultsSummary) string {
 		return "warnings"
 	}
 	return "all"
+}
+
+func presetActionLabel(item preset.CrawlerPreset) string {
+	if item.Group != "" {
+		return "Run Preset: " + item.Name + " (" + item.Group + ")"
+	}
+	return "Run Preset: " + item.Name
+}
+
+func presetGroupBadgeClass(group string) string {
+	switch strings.ToLower(group) {
+	case "prod", "production", "live":
+		return "bg-amber-500/20 text-amber-300"
+	default:
+		return "bg-zinc-900/70 text-stone-300"
+	}
 }

@@ -2,25 +2,47 @@
   {
     "id": "united-industries",
     "name": "United Industries",
-    "domains": [
-      "unitedindustries.co.nz",
-      "www.nzreo.co.nz",
-      "www.metecno.co.nz",
-      "www.unitedwire.co.nz",
-      "metalcraft-insulated-panels.live.terabyte.co.nz",
-      "metalcraft-fencing.live.terabyte.co.nz",
-      "metalcraft.live.terabyte.co.nz",
-      "akaranatimbers.co.nz"
+    "groups": [
+      {
+        "id": "prod",
+        "name": "Prod",
+        "domains": [
+          "unitedindustries.co.nz",
+          "www.nzreo.co.nz",
+          "www.metecno.co.nz",
+          "www.unitedwire.co.nz",
+          "metalcraft-insulated-panels.live.terabyte.co.nz",
+          "metalcraft-fencing.live.terabyte.co.nz",
+          "metalcraft.live.terabyte.co.nz",
+          "akaranatimbers.co.nz"
+        ]
+      }
     ]
   },
   {
     "id": "tainui-tgh",
     "name": "Tainui (TGH)",
-    "domains": [
-      "tgholdings-master.test.terabyte.co.nz",
-      "tgholdings-superhub-master.test.terabyte.co.nz",
-      "tgholdings-inland-master.test.terabyte.co.nz",
-      "tgholdings-energy-master.test.terabyte.co.nz"
+    "groups": [
+      {
+        "id": "test",
+        "name": "Test",
+        "domains": [
+          "tgholdings-master.test.terabyte.co.nz",
+          "tgholdings-superhub-master.test.terabyte.co.nz",
+          "tgholdings-inland-master.test.terabyte.co.nz",
+          "tgholdings-energy-master.test.terabyte.co.nz"
+        ]
+      },
+      {
+        "id": "prod",
+        "name": "Prod",
+        "domains": [
+          "https://www.tgh.co.nz/",
+          "https://www.ruakura.co.nz/",
+          "https://www.ruakurainlandport.co.nz/",
+          "https://www.ruakuraenergy.co.nz/"
+        ]
+      }
     ]
   }
 ]

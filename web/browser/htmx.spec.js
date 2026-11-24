@@ -24,7 +24,12 @@ test.beforeEach(async ({ page }) => {
   });
   await page.goto("/");
   // These tests cover behaviour without depending on Tailwind's CDN compiler.
-  await page.addStyleTag({ content: ".hidden { display: none !important; }" });
+  await page.addStyleTag({
+    content: `
+      .hidden { display: none !important; }
+      .preset-domains-inline { display: none; }
+    `
+  });
 });
 
 test.afterEach(async ({ page }) => {
@@ -83,7 +88,10 @@ test("running a preset disables repeat submission and updates activity without c
   await expect(panel).toContainText("preset-a.example");
   const run = panel.getByRole("button", { name: /Run Preset/ });
   await expect(run).toHaveClass(/preset-card.*rounded-lg bg-zinc-800.*hover:bg-zinc-700/);
-  await run.getByText("preset-a.example", { exact: true }).click();
+  await run.hover();
+  await expect(page.locator("#preset-preview")).toBeVisible();
+  await expect(page.locator("#preset-preview")).toContainText("preset-a.example");
+  await run.click();
   await received.promise;
   await expect(run).toBeDisabled();
   release.resolve();
@@ -132,18 +140,25 @@ test("preset errors stay in the panel and allow retry", async ({ page }) => {
   await expect(panel.getByRole("status")).toBeEmpty();
 });
 
-test("preset card plus stays below the domains and the card supports keyboard activation", async ({ page }) => {
+test("preset card shows floating domain preview on hover without shifting layout and supports keyboard activation", async ({ page }) => {
   await page.getByRole("button", { name: "Crawler presets", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "Crawler presets" });
-  const card = panel.getByRole("button", { name: "Run Preset: Core Properties", exact: true });
+  const card = panel.getByRole("button", { name: "Run Preset: Core Properties (Test)", exact: true });
+  const preview = panel.locator("#preset-preview");
   await expect(card).toContainText("Core Properties");
-  await expect(card).toContainText("preset-b.example");
+  await expect(card.locator(".preset-group")).toHaveText("Test");
   await expect(card.locator(".preset-add svg")).toHaveCount(1);
-  expect(await card.evaluate(element => {
-    const domains = element.querySelector(".preset-domains");
-    const plus = element.querySelector(".preset-add");
-    return Boolean(domains.compareDocumentPosition(plus) & Node.DOCUMENT_POSITION_FOLLOWING);
-  })).toBe(true);
+  await expect(preview).toBeHidden();
+  const before = await card.boundingBox();
+  await card.hover();
+  await expect(preview).toBeVisible();
+  await expect(preview.locator(".preset-preview-name")).toHaveText("Core Properties");
+  await expect(preview.locator(".preset-preview-group")).toHaveText("Test");
+  await expect(preview).toContainText("preset-a.example");
+  await expect(preview).toContainText("preset-b.example");
+  const after = await card.boundingBox();
+  expect(after.y).toBe(before.y);
+  expect(after.height).toBe(before.height);
   await card.focus();
   await page.keyboard.press("Enter");
   await expect(page.locator(".activity-item")).toHaveCount(5);
@@ -154,6 +169,8 @@ test("preset card plus stays below the domains and the card supports keyboard ac
   await expect(card).toBeEnabled();
   await card.locator(".preset-add").click();
   await expect(page.locator(".activity-item")).toHaveCount(9);
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
 });
 
 test("quick crawl receives focus on load and when returning home", async ({ page }) => {

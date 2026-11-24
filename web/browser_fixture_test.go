@@ -25,7 +25,7 @@ func TestBrowserFixture(t *testing.T) {
 	jobs := job.NewStore()
 	runner := &Runner{jobs: jobs, queue: make(chan crawlRequest, 100)}
 	handler := NewServer(jobs, runner, slog.New(slog.NewTextHandler(io.Discard, nil)), ServerOptions{
-		Presets: []preset.CrawlerPreset{{ID: "fixture", Name: "Core Properties", Domains: []string{"preset-a.example", "preset-b.example"}}},
+		Presets: []preset.CrawlerPreset{{ID: "fixture", Name: "Core Properties", Group: "Test", Domains: []string{"preset-a.example", "preset-b.example"}}},
 	})
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
