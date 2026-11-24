@@ -6,7 +6,9 @@ import (
 	"embed"
 	"encoding/json"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -23,8 +25,8 @@ import (
 )
 
 type enqueuer interface {
-	Enqueue(id string, rawURL string, media bool, single bool) bool
-	EnqueueRedirectCheck(id string, inputs []crawler.RedirectInput) bool
+	Enqueue(id string, rawURL string, media bool, single bool, clientIP string) bool
+	EnqueueRedirectCheck(id string, inputs []crawler.RedirectInput, clientIP string) bool
 	Cancel(id string)
 }
 
@@ -244,11 +246,12 @@ func (server *Server) queueJob(r *http.Request, crawl job.Crawl) (job.Crawl, int
 	if !server.jobs.Create(crawl) {
 		return job.Crawl{}, http.StatusTooManyRequests, "Crawl capacity reached. Clear old crawls or try again later."
 	}
+	ip := clientIP(r)
 	var queued bool
 	if crawl.Kind == job.KindRedirectCheck {
-		queued = server.runner.EnqueueRedirectCheck(crawl.ID, crawl.RedirectInputs)
+		queued = server.runner.EnqueueRedirectCheck(crawl.ID, crawl.RedirectInputs, ip)
 	} else {
-		queued = server.runner.Enqueue(crawl.ID, crawl.URL, crawl.Media, crawl.Single)
+		queued = server.runner.Enqueue(crawl.ID, crawl.URL, crawl.Media, crawl.Single, ip)
 	}
 	if !queued {
 		server.jobs.Update(crawl.ID, func(crawl *job.Crawl) {
@@ -399,4 +402,43 @@ func normaliseURL(rawURL string) (string, bool) {
 		return "", false
 	}
 	return parsed.String(), true
+}
+
+func clientIP(r *http.Request) string {
+	remote, ok := parseIP(r.RemoteAddr)
+	if !ok {
+		return ""
+	}
+	if remote.IsLoopback() {
+		// IIS ARR proxies over loopback and appends the peer address to X-Forwarded-For.
+		headers := r.Header.Values("X-Forwarded-For")
+		for i := len(headers) - 1; i >= 0; i-- {
+			parts := strings.Split(headers[i], ",")
+			for j := len(parts) - 1; j >= 0; j-- {
+				if addr, ok := parseIP(parts[j]); ok {
+					return addr.String()
+				}
+			}
+		}
+	}
+	return remote.String()
+}
+
+func parseIP(raw string) (netip.Addr, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return netip.Addr{}, false
+	}
+	if addr, err := netip.ParseAddr(raw); err == nil {
+		return addr.Unmap(), true
+	}
+	host, _, err := net.SplitHostPort(raw)
+	if err != nil {
+		return netip.Addr{}, false
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return netip.Addr{}, false
+	}
+	return addr.Unmap(), true
 }

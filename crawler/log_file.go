@@ -8,12 +8,12 @@ import (
 	"time"
 )
 
-type crawlLogFile struct {
+type CrawlLogFile struct {
 	file     *os.File
 	writeErr error
 }
 
-func openCrawlLog(now time.Time) (*crawlLogFile, error) {
+func OpenCrawlLog(now time.Time) (*CrawlLogFile, error) {
 	if err := os.MkdirAll("logs", 0750); err != nil {
 		return nil, fmt.Errorf("create crawl log directory: %w", err)
 	}
@@ -22,10 +22,10 @@ func openCrawlLog(now time.Time) (*crawlLogFile, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open crawl log: %w", err)
 	}
-	return &crawlLogFile{file: file}, nil
+	return &CrawlLogFile{file: file}, nil
 }
 
-func (log *crawlLogFile) Write(data []byte) (int, error) {
+func (log *CrawlLogFile) Write(data []byte) (int, error) {
 	n, err := log.file.Write(data)
 	// slog does not return write errors, so retain them for the crawl's caller.
 	if err != nil && log.writeErr == nil {
@@ -34,7 +34,7 @@ func (log *crawlLogFile) Write(data []byte) (int, error) {
 	return n, err
 }
 
-func (log *crawlLogFile) Close() error {
+func (log *CrawlLogFile) Close() error {
 	err := log.file.Close()
 	if err != nil {
 		err = fmt.Errorf("close crawl log: %w", err)

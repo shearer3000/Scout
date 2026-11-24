@@ -38,9 +38,12 @@ func TestRunnerCompletesCrawlWithSettingsAndProgress(t *testing.T) {
 	jobs.Create(job.Crawl{ID: "crawl-id", URL: "https://example.com/", Media: true, Single: true, Status: job.StatusQueued, CreatedAt: now, UpdatedAt: now})
 	finished := make(chan struct{})
 
-	runner := newRunner(ctx, jobs, 1, time.Minute, func(_ context.Context, crawlID string, rawURL string, media bool, single bool, onProgress func(crawler.Progress)) (crawler.CrawlResult, error) {
+	runner := newRunner(ctx, jobs, 1, time.Minute, func(_ context.Context, crawlID string, clientIP string, rawURL string, media bool, single bool, onProgress func(crawler.Progress)) (crawler.CrawlResult, error) {
 		if crawlID != "crawl-id" {
 			t.Errorf("crawl ID = %q, want crawl-id", crawlID)
+		}
+		if clientIP != "203.0.113.5" {
+			t.Errorf("client IP = %q, want 203.0.113.5", clientIP)
 		}
 		if rawURL != "https://example.com/" || !media || !single {
 			t.Errorf("crawl arguments = (%q, %t, %t), want URL, media and single", rawURL, media, single)
@@ -50,7 +53,7 @@ func TestRunnerCompletesCrawlWithSettingsAndProgress(t *testing.T) {
 		return crawler.CrawlResult{PageURL: rawURL, Links: []crawler.LinkResult{{URL: rawURL, StatusCode: 200}}}, nil
 	})
 
-	if !runner.Enqueue("crawl-id", "https://example.com/", true, true) {
+	if !runner.Enqueue("crawl-id", "https://example.com/", true, true, "203.0.113.5") {
 		t.Fatal("Enqueue() = false, want true")
 	}
 	select {
@@ -79,7 +82,7 @@ func TestRunnerSkipsRemovedQueuedCrawl(t *testing.T) {
 	jobs := job.NewStore()
 	jobs.Create(job.Crawl{ID: "removed", Status: job.StatusQueued})
 	jobs.Clear()
-	runner := &Runner{jobs: jobs, crawl: func(context.Context, string, string, bool, bool, func(crawler.Progress)) (crawler.CrawlResult, error) {
+	runner := &Runner{jobs: jobs, crawl: func(context.Context, string, string, string, bool, bool, func(crawler.Progress)) (crawler.CrawlResult, error) {
 		t.Fatal("runner invoked crawler for a removed job")
 		return crawler.CrawlResult{}, nil
 	}}
@@ -97,7 +100,7 @@ func TestRunnerCancel(t *testing.T) {
 			jobs.Create(job.Crawl{ID: "cancel-me", Status: job.StatusQueued})
 			started, finished := make(chan struct{}), make(chan struct{})
 			runner := &Runner{jobs: jobs, timeout: time.Minute}
-			runner.crawl = func(ctx context.Context, _, _ string, _, _ bool, progress func(crawler.Progress)) (crawler.CrawlResult, error) {
+			runner.crawl = func(ctx context.Context, _, _, _ string, _, _ bool, progress func(crawler.Progress)) (crawler.CrawlResult, error) {
 				if !running {
 					t.Error("cancelled queued crawl was started")
 					return crawler.CrawlResult{}, nil
@@ -150,7 +153,7 @@ func TestRunnerCancel(t *testing.T) {
 func TestRunnerDoesNotRestoreRemovedRunningCrawl(t *testing.T) {
 	jobs := job.NewStore()
 	jobs.Create(job.Crawl{ID: "removed", Status: job.StatusQueued})
-	runner := &Runner{jobs: jobs, timeout: time.Minute, crawl: func(_ context.Context, _, _ string, _ bool, _ bool, progress func(crawler.Progress)) (crawler.CrawlResult, error) {
+	runner := &Runner{jobs: jobs, timeout: time.Minute, crawl: func(_ context.Context, _, _, _ string, _ bool, _ bool, progress func(crawler.Progress)) (crawler.CrawlResult, error) {
 		jobs.Clear()
 		progress(crawler.Progress{Checked: 1})
 		return crawler.CrawlResult{}, nil
@@ -187,7 +190,7 @@ func TestRunnerLifecycleLogsUseJobID(t *testing.T) {
 				duration = 100 * time.Millisecond
 			}
 			runner := &Runner{jobs: jobs, timeout: duration, crawl: runCrawler}
-			runner.run(context.Background(), crawlRequest{id: "web-job-id", url: server.URL})
+			runner.run(context.Background(), crawlRequest{id: "web-job-id", clientIP: "203.0.113.5", url: server.URL})
 			crawl, exists := jobs.Get("web-job-id")
 			wantStatus := job.StatusCompleted
 			if timeout {
@@ -210,6 +213,7 @@ func TestRunnerLifecycleLogsUseJobID(t *testing.T) {
 			}
 			for index, event := range []string{"crawl_started", "crawl_finished"} {
 				if !strings.Contains(lines[index], "crawl_id=web-job-id") ||
+					!strings.Contains(lines[index], "client_ip=203.0.113.5") ||
 					!strings.Contains(lines[index], "msg="+event) {
 					t.Fatalf("log record = %q", lines[index])
 				}
@@ -218,5 +222,52 @@ func TestRunnerLifecycleLogsUseJobID(t *testing.T) {
 				t.Fatalf("finish record = %q, want outcome=%s", lines[1], name)
 			}
 		})
+	}
+}
+
+func TestRunnerRedirectLogsIncludeClientIP(t *testing.T) {
+	t.Chdir(t.TempDir())
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.URL.Path == "/old" {
+			http.Redirect(writer, request, "/new", http.StatusFound)
+			return
+		}
+		writer.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	jobs := job.NewStore()
+	inputs := []crawler.RedirectInput{{URL: server.URL + "/old"}}
+	jobs.Create(job.Crawl{ID: "redirect-job-id", Kind: job.KindRedirectCheck, RedirectInputs: inputs, Status: job.StatusQueued})
+	runner := &Runner{jobs: jobs, timeout: time.Minute}
+	runner.run(context.Background(), crawlRequest{
+		id:        "redirect-job-id",
+		clientIP:  "203.0.113.7",
+		kind:      job.KindRedirectCheck,
+		redirects: inputs,
+	})
+
+	crawl, exists := jobs.Get("redirect-job-id")
+	if !exists || crawl.Status != job.StatusCompleted {
+		t.Fatalf("crawl = %+v, want completed", crawl)
+	}
+	files, err := filepath.Glob(filepath.Join("logs", "scout-*.log"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("log files = %v, error = %v", files, err)
+	}
+	data, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("logs = %s, want three events", data)
+	}
+	for index, event := range []string{"redirect_check_started", "redirect_check_issue", "redirect_check_finished"} {
+		if !strings.Contains(lines[index], "check_id=redirect-job-id") ||
+			!strings.Contains(lines[index], "client_ip=203.0.113.7") ||
+			!strings.Contains(lines[index], "msg="+event) {
+			t.Fatalf("log record = %q", lines[index])
+		}
 	}
 }

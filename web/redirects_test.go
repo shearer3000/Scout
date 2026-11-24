@@ -150,13 +150,13 @@ func TestRedirectRunnerUsesSharedLifecycle(t *testing.T) {
 			jobs.Create(job.Crawl{ID: "check", Kind: job.KindRedirectCheck, RedirectInputs: inputs, Status: job.StatusQueued})
 			runner := &Runner{jobs: jobs, timeout: time.Second, queue: make(chan crawlRequest, 1)}
 			called := false
-			runner.crawl = func(context.Context, string, string, bool, bool, func(crawler.Progress)) (crawler.CrawlResult, error) {
+			runner.crawl = func(context.Context, string, string, string, bool, bool, func(crawler.Progress)) (crawler.CrawlResult, error) {
 				t.Fatal("redirect job entered crawl traversal")
 				return crawler.CrawlResult{}, nil
 			}
-			runner.checkRedirects = func(ctx context.Context, id string, entries []crawler.RedirectInput, progress func(crawler.Progress)) (crawler.RedirectCheckResult, error) {
+			runner.checkRedirects = func(ctx context.Context, id string, clientIP string, entries []crawler.RedirectInput, progress func(crawler.Progress)) (crawler.RedirectCheckResult, error) {
 				called = true
-				if id != "check" || entries[0].URL != inputs[0].URL {
+				if id != "check" || clientIP != "203.0.113.10" || entries[0].URL != inputs[0].URL {
 					t.Fatal("checker received incorrect inputs")
 				}
 				progress(crawler.Progress{Checked: 1, Found: 1})
@@ -169,7 +169,7 @@ func TestRedirectRunnerUsesSharedLifecycle(t *testing.T) {
 				}
 				return crawler.RedirectCheckResult{Rows: []crawler.RedirectResult{{RedirectInput: inputs[0], InitialStatus: 301, FinalURL: "https://example.com/new", FinalStatus: 200}}}, nil
 			}
-			if !runner.EnqueueRedirectCheck("check", inputs) || runner.EnqueueRedirectCheck("overflow", inputs) {
+			if !runner.EnqueueRedirectCheck("check", inputs, "203.0.113.10") || runner.EnqueueRedirectCheck("overflow", inputs, "203.0.113.10") {
 				t.Fatal("queue capacity not respected")
 			}
 			inputsCopy := append([]crawler.RedirectInput(nil), inputs...)

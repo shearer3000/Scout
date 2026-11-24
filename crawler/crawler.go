@@ -156,7 +156,7 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (result CrawlRe
 	start := time.Now()
 	logger := crawler.Logger
 	if logger == nil {
-		file, err := openCrawlLog(start)
+		file, err := OpenCrawlLog(start)
 		if err != nil {
 			return CrawlResult{}, err
 		}

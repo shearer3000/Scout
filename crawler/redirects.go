@@ -50,7 +50,7 @@ func (checker RedirectChecker) Check(ctx context.Context, inputs []RedirectInput
 	start := time.Now()
 	logger := checker.Logger
 	if logger == nil {
-		file, err := openCrawlLog(start)
+		file, err := OpenCrawlLog(start)
 		if err != nil {
 			return result, err
 		}

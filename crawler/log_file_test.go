@@ -18,7 +18,7 @@ func TestCrawlLogDateAndAppend(t *testing.T) {
 	t.Chdir(t.TempDir())
 	beforeMidnight := time.Date(2026, time.October, 19, 23, 59, 59, 0, time.Local)
 	for _, text := range []string{"first\n", "second\n"} {
-		file, err := openCrawlLog(beforeMidnight)
+		file, err := OpenCrawlLog(beforeMidnight)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -29,7 +29,7 @@ func TestCrawlLogDateAndAppend(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	file, err := openCrawlLog(beforeMidnight.Add(time.Second))
+	file, err := OpenCrawlLog(beforeMidnight.Add(time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestCrawlLogFilesystemFailures(t *testing.T) {
 
 func TestCrawlLogRetainsWriteAndCloseErrors(t *testing.T) {
 	t.Chdir(t.TempDir())
-	file, err := openCrawlLog(time.Now())
+	file, err := OpenCrawlLog(time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

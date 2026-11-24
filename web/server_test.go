@@ -24,6 +24,7 @@ func sessionRequest(ownerID, method, path string) *http.Request {
 
 type recordingEnqueuer struct {
 	id        string
+	clientIP  string
 	url       string
 	media     bool
 	single    bool
@@ -66,8 +67,9 @@ func TestFavicon(t *testing.T) {
 	}
 }
 
-func (queue *recordingEnqueuer) Enqueue(id string, rawURL string, media bool, single bool) bool {
+func (queue *recordingEnqueuer) Enqueue(id string, rawURL string, media bool, single bool, clientIP string) bool {
 	queue.id = id
+	queue.clientIP = clientIP
 	queue.url = rawURL
 	queue.media = media
 	queue.single = single
@@ -77,8 +79,9 @@ func (queue *recordingEnqueuer) Enqueue(id string, rawURL string, media bool, si
 
 func (*recordingEnqueuer) Cancel(string) {}
 
-func (queue *recordingEnqueuer) EnqueueRedirectCheck(id string, inputs []crawler.RedirectInput) bool {
+func (queue *recordingEnqueuer) EnqueueRedirectCheck(id string, inputs []crawler.RedirectInput, clientIP string) bool {
 	queue.id = id
+	queue.clientIP = clientIP
 	queue.redirects = append([]crawler.RedirectInput(nil), inputs...)
 	queue.calls++
 	return true
@@ -531,5 +534,39 @@ func TestCrossSiteWritesAreRejected(t *testing.T) {
 		if response.Code != http.StatusForbidden || queue.calls != 0 || len(response.Result().Cookies()) != 0 {
 			t.Fatalf("cross-site headers %v: status = %d, calls = %d", headers, response.Code, queue.calls)
 		}
+	}
+}
+
+func TestCreateCrawlPassesClientIP(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		remoteAddr string
+		forwarded  []string
+		wantIP     string
+	}{
+		{name: "direct IPv4", remoteAddr: "198.51.100.4:54321", wantIP: "198.51.100.4"},
+		{name: "direct IPv6", remoteAddr: "[2001:db8::9]:54321", wantIP: "2001:db8::9"},
+		{name: "loopback proxy with IIS port", remoteAddr: "127.0.0.1:54321", forwarded: []string{"203.0.113.8:43210"}, wantIP: "203.0.113.8"},
+		{name: "loopback proxy uses rightmost forwarded IP", remoteAddr: "[::1]:54321", forwarded: []string{"198.51.100.1, 203.0.113.9:43210"}, wantIP: "203.0.113.9"},
+		{name: "non-loopback ignores spoofed forwarded header", remoteAddr: "198.51.100.4:54321", forwarded: []string{"203.0.113.8"}, wantIP: "198.51.100.4"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			queue := &recordingEnqueuer{}
+			handler := NewServer(job.NewStore(), queue, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			request := httptest.NewRequest(http.MethodPost, "/crawls", strings.NewReader("url=https://example.com"))
+			request.RemoteAddr = test.remoteAddr
+			request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			for _, value := range test.forwarded {
+				request.Header.Add("X-Forwarded-For", value)
+			}
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != http.StatusAccepted {
+				t.Fatalf("status = %d, want %d", response.Code, http.StatusAccepted)
+			}
+			if queue.clientIP != test.wantIP {
+				t.Fatalf("clientIP = %q, want %q", queue.clientIP, test.wantIP)
+			}
+		})
 	}
 }
