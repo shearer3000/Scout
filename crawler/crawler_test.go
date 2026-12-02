@@ -1298,6 +1298,90 @@ func TestCrawlSingleReportsSeedAndDiscoveredLinksWithoutFollowing(t *testing.T) 
 	}
 }
 
+func TestCrawlFiltersMediaByExtensions(t *testing.T) {
+	var requested []string
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		requested = append(requested, request.URL.Path)
+		switch request.URL.Path {
+		case "/":
+			writer.Header().Set("Content-Type", "text/html")
+			_, _ = writer.Write([]byte(`<html><body>
+				<a href="/products/">Products</a>
+				<a href="/files/spec.pdf">Spec</a>
+				<a href="/files/brochure.docx">Brochure</a>
+				<img src="/images/logo.png">
+				<img src="/images/hero.jpg">
+				<video><source src="/video/intro.mp4"></video>
+			</body></html>`))
+		case "/products/":
+			writer.Header().Set("Content-Type", "text/html")
+			_, _ = writer.Write([]byte(`<html><body>
+				<a href="/files/CATALOG.PDF?v=2">Catalog</a>
+				<a href="/files/sheet.xlsx">Sheet</a>
+			</body></html>`))
+		case "/files/spec.pdf", "/files/CATALOG.PDF":
+			writer.Header().Set("Content-Type", "application/pdf")
+			_, _ = writer.Write([]byte("%PDF-1.4"))
+		case "/images/logo.png":
+			writer.Header().Set("Content-Type", "image/png")
+			_, _ = writer.Write([]byte("png"))
+		default:
+			writer.WriteHeader(http.StatusOK)
+		}
+	}))
+	defer server.Close()
+
+	t.Run("pdf extension filter skips non-pdf assets while crawling html pages", func(t *testing.T) {
+		requested = nil
+		result, err := (Crawler{
+			MediaExtensions: []string{"pdf"},
+		}).Crawl(context.Background(), server.URL)
+		if err != nil {
+			t.Fatalf("Crawl() error = %v", err)
+		}
+
+		byURL := result.ByURL()
+		for _, want := range []string{
+			server.URL + "/products/",
+			server.URL + "/files/spec.pdf",
+			server.URL + "/files/CATALOG.PDF?v=2",
+		} {
+			if _, ok := byURL[want]; !ok {
+				t.Fatalf("missing expected URL %q in %v", want, byURL)
+			}
+		}
+		for _, skipped := range []string{"/files/brochure.docx", "/files/sheet.xlsx", "/images/logo.png", "/images/hero.jpg", "/video/intro.mp4"} {
+			for _, reqPath := range requested {
+				if reqPath == skipped {
+					t.Fatalf("unexpected request for filtered asset %q", skipped)
+				}
+			}
+		}
+	})
+
+	t.Run("image extension filter applies to media tags", func(t *testing.T) {
+		requested = nil
+		result, err := (Crawler{
+			MediaExtensions: []string{".PNG"},
+		}).Crawl(context.Background(), server.URL)
+		if err != nil {
+			t.Fatalf("Crawl() error = %v", err)
+		}
+
+		byURL := result.ByURL()
+		if _, ok := byURL[server.URL+"/images/logo.png"]; !ok {
+			t.Fatalf("missing expected png URL in %v", byURL)
+		}
+		for _, skipped := range []string{"/images/hero.jpg", "/files/spec.pdf", "/files/CATALOG.PDF", "/video/intro.mp4"} {
+			for _, reqPath := range requested {
+				if reqPath == skipped {
+					t.Fatalf("unexpected request for filtered asset %q", skipped)
+				}
+			}
+		}
+	})
+}
+
 func newSampleServer(t *testing.T, fixtureName string, expectedUserAgent string) *httptest.Server {
 	t.Helper()
 

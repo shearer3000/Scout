@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -25,13 +26,14 @@ func main() {
 		os.Exit(code)
 	}
 	media := flag.Bool("media", false, "include common media and document URLs (pdf/images/video/audio) in results")
+	mediaExt := flag.String("media-ext", "", "write matching media URLs and referring page URLs to YYYY-MMM-ddTHHmm-media.csv (e.g. pdf or pdf,docx); implies --media")
 	single := flag.Bool("single", false, "crawl the provided URL and check only links discovered on that page (no deeper traversal)")
 	list := flag.Bool("list", false, "show all links, not just warning links")
 	sitemap := flag.Bool("sitemap", false, "write sorted page URLs to YYYY-MMM-ddTHHmm-sitemap.txt (excludes media, query strings, and fragments)")
 	scrape := flag.Bool("scrape", false, "write page metadata to YYYY-MMM-ddTHHmm-scrape.json with root-relative URLs")
 	showProgress := flag.Bool("progress", true, "show live crawl progress on stderr")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: scout [--media] [--single] [--list] [--sitemap | --scrape] [--progress=false] <url>")
+		fmt.Fprintln(os.Stderr, "usage: scout [--media] [--single] [--list] [--media-ext <ext[,ext...]> | --sitemap | --scrape] [--progress=false] <url>")
 		fmt.Fprintln(os.Stderr, "       scout check-redirects [--file <path> | --file -] [--progress=false]")
 		flag.PrintDefaults()
 	}
@@ -42,8 +44,24 @@ func main() {
 		os.Exit(1)
 	}
 
-	if *scrape && *sitemap {
-		fmt.Fprintln(os.Stderr, "error: --scrape and --sitemap cannot be combined")
+	mediaExtensions, err := parseMediaExtensions(*mediaExt)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		os.Exit(1)
+	}
+
+	outputModes := 0
+	if *scrape {
+		outputModes++
+	}
+	if *sitemap {
+		outputModes++
+	}
+	if len(mediaExtensions) > 0 {
+		outputModes++
+	}
+	if outputModes > 1 {
+		fmt.Fprintln(os.Stderr, "error: --scrape, --sitemap, and --media-ext cannot be combined")
 		os.Exit(1)
 	}
 
@@ -53,13 +71,16 @@ func main() {
 		onPage = func(page crawler.Page) { pages = append(pages, page) }
 	}
 
+	includeMedia := (*media || len(mediaExtensions) > 0) && !*sitemap && !*scrape
+
 	progress := newProgressLine(os.Stderr, *showProgress)
 	result, err := crawler.Crawler{
-		Media:       *media && !*sitemap && !*scrape,
-		Single:      *single,
-		IgnoreQuery: *scrape,
-		OnProgress:  progress.Update,
-		OnPage:      onPage,
+		Media:           includeMedia,
+		MediaExtensions: mediaExtensions,
+		Single:          *single,
+		IgnoreQuery:     *scrape,
+		OnProgress:      progress.Update,
+		OnPage:          onPage,
 	}.Crawl(context.Background(), flag.Arg(0))
 	progress.Done()
 	if err != nil {
@@ -81,6 +102,16 @@ func main() {
 		filename, err := writeSitemap(result, time.Now())
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "error writing sitemap file: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println(filename)
+		return
+	}
+
+	if len(mediaExtensions) > 0 {
+		filename, err := writeMedia(result, mediaExtensions, time.Now())
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error writing media file: %v\n", err)
 			os.Exit(1)
 		}
 		fmt.Println(filename)
@@ -161,6 +192,19 @@ func writeSitemap(result crawler.CrawlResult, date time.Time) (string, error) {
 	return filename, nil
 }
 
+func writeMedia(result crawler.CrawlResult, extensions []string, date time.Time) (string, error) {
+	rows := append([][]string{{"media_url", "page_url"}}, mediaRows(result, extensions)...)
+	var data strings.Builder
+	if err := csv.NewWriter(&data).WriteAll(rows); err != nil {
+		return "", err
+	}
+	filename := date.Format("2006-Jan-02T1504") + "-media.csv"
+	if err := os.WriteFile(filename, []byte(data.String()), 0644); err != nil {
+		return "", err
+	}
+	return filename, nil
+}
+
 func sitemapURLs(result crawler.CrawlResult) []string {
 	unique := make(map[string]bool, len(result.Links)+1)
 	unique[result.PageURL] = true
@@ -177,6 +221,66 @@ func sitemapURLs(result crawler.CrawlResult) []string {
 	}
 	sort.Strings(urls)
 	return urls
+}
+
+func parseMediaExtensions(raw string) ([]string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+
+	parts := strings.Split(raw, ",")
+	seen := make(map[string]bool, len(parts))
+	extensions := make([]string, 0, len(parts))
+	for _, part := range parts {
+		ext := strings.ToLower(strings.TrimSpace(part))
+		ext = strings.TrimPrefix(ext, ".")
+		if ext == "" || strings.ContainsAny(ext, "./\\ ") {
+			return nil, fmt.Errorf("invalid --media-ext value %q", raw)
+		}
+		ext = "." + ext
+		if seen[ext] {
+			continue
+		}
+		seen[ext] = true
+		extensions = append(extensions, ext)
+	}
+	return extensions, nil
+}
+
+func mediaRows(result crawler.CrawlResult, extensions []string) [][]string {
+	pagesByURL := make(map[string]map[string]bool)
+	if crawler.HasMediaExtension(result.PageURL, extensions) {
+		pagesByURL[result.PageURL] = make(map[string]bool)
+	}
+	for _, link := range result.Links {
+		if !crawler.HasMediaExtension(link.URL, extensions) {
+			continue
+		}
+		if pagesByURL[link.URL] == nil {
+			pagesByURL[link.URL] = make(map[string]bool)
+		}
+		for _, pageURL := range link.Backlinks {
+			pagesByURL[link.URL][pageURL] = true
+		}
+	}
+
+	rows := make([][]string, 0)
+	for mediaURL, pageURLs := range pagesByURL {
+		if len(pageURLs) == 0 {
+			rows = append(rows, []string{mediaURL, ""})
+			continue
+		}
+		for pageURL := range pageURLs {
+			rows = append(rows, []string{mediaURL, pageURL})
+		}
+	}
+	sort.Slice(rows, func(first, second int) bool {
+		if rows[first][0] == rows[second][0] {
+			return rows[first][1] < rows[second][1]
+		}
+		return rows[first][0] < rows[second][0]
+	})
+	return rows
 }
 
 func reportLinks(result crawler.CrawlResult, list bool) []crawler.LinkResult {

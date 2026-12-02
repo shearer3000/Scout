@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/csv"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -314,6 +315,248 @@ func TestSitemapCLI(t *testing.T) {
 		}
 		if stdout.Len() != 0 || !strings.Contains(stderr.String(), "create crawl log directory") {
 			t.Fatalf("stdout = %q, stderr = %q; want explicit logging error", stdout.String(), stderr.String())
+		}
+	})
+}
+
+func TestWriteMedia(t *testing.T) {
+	t.Chdir(t.TempDir())
+	date := time.Date(2026, time.November, 30, 15, 50, 0, 0, time.Local)
+	result := crawler.CrawlResult{
+		PageURL: "https://example.com/",
+		Links: []crawler.LinkResult{
+			{URL: "https://example.com/z.pdf", StatusCode: 404, Backlinks: []string{"https://example.com/z/", "https://example.com/a/", "https://example.com/a/"}},
+			{URL: "https://example.com/about/", StatusCode: 200},
+			{URL: "https://example.com/a.PDF?v=2", StatusCode: 200, Backlinks: []string{"https://example.com/"}},
+			{URL: "https://example.com/z.pdf", StatusCode: 404, Backlinks: []string{"https://example.com/a/"}},
+			{URL: "https://example.com/quoted.pdf?tags=a,b", Backlinks: []string{`https://example.com/products/?name="catalog",v=1`}},
+			{URL: "https://example.com/image.jpg", StatusCode: 200},
+		},
+	}
+	for _, test := range []struct {
+		name       string
+		extensions []string
+		want       [][]string
+	}{
+		{
+			name:       "sorted unique media and page pairs including warnings and CSV escaping",
+			extensions: []string{".pdf"},
+			want: [][]string{
+				{"media_url", "page_url"},
+				{"https://example.com/a.PDF?v=2", "https://example.com/"},
+				{"https://example.com/quoted.pdf?tags=a,b", `https://example.com/products/?name="catalog",v=1`},
+				{"https://example.com/z.pdf", "https://example.com/a/"},
+				{"https://example.com/z.pdf", "https://example.com/z/"},
+			},
+		},
+		{name: "no matches creates a header-only file", extensions: []string{".docx"}, want: [][]string{{"media_url", "page_url"}}},
+		{
+			name:       "media without referring pages keeps an empty page field",
+			extensions: []string{".jpg"},
+			want:       [][]string{{"media_url", "page_url"}, {"https://example.com/image.jpg", ""}},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			filename, err := writeMedia(result, test.extensions, date)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if filename != "2026-Nov-30T1550-media.csv" {
+				t.Fatalf("filename = %q, want dated media filename", filename)
+			}
+			data, err := os.ReadFile(filename)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := csv.NewReader(strings.NewReader(string(data))).ReadAll()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, test.want) {
+				t.Fatalf("media records = %#v, want %#v", got, test.want)
+			}
+		})
+	}
+	nextDate := date.AddDate(0, 0, 1)
+	if err := os.Mkdir("2026-Dec-01T1550-media.csv", 0755); err != nil {
+		t.Fatal(err)
+	}
+	if filename, err := writeMedia(result, []string{".pdf"}, nextDate); err == nil || filename != "" {
+		t.Fatalf("filename = %q, error = %v, want write failure", filename, err)
+	}
+}
+
+func TestParseMediaExtensions(t *testing.T) {
+	got, err := parseMediaExtensions(" pdf, .PDF , .docx ")
+	if err != nil {
+		t.Fatalf("parseMediaExtensions() error = %v", err)
+	}
+	want := []string{".pdf", ".docx"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("parseMediaExtensions() = %#v, want %#v", got, want)
+	}
+
+	empty, err := parseMediaExtensions("  ")
+	if err != nil || empty != nil {
+		t.Fatalf("parseMediaExtensions(empty) = %#v, %v; want nil, nil", empty, err)
+	}
+
+	for _, invalid := range []string{".", "pdf,", ",pdf", "a/b", "pdf docx"} {
+		if _, err := parseMediaExtensions(invalid); err == nil {
+			t.Fatalf("parseMediaExtensions(%q) succeeded, want error", invalid)
+		}
+	}
+}
+
+func TestMediaExtCLI(t *testing.T) {
+	var requested []string
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		requested = append(requested, request.URL.Path)
+		switch request.URL.Path {
+		case "/":
+			writer.Header().Set("Content-Type", "text/html")
+			_, _ = writer.Write([]byte(`<html><body>
+				<a href="/docs/">Docs</a>
+				<a href="/files/zebra.pdf">Zebra</a>
+				<a href="/files/zebra.pdf">Zebra duplicate</a>
+				<a href="/files/manual.docx">Manual</a>
+				<img src="/img/banner.jpg">
+			</body></html>`))
+		case "/docs/":
+			writer.Header().Set("Content-Type", "text/html")
+			_, _ = writer.Write([]byte(`<html><body>
+				<a href="/files/alpha.PDF?v=1">Alpha</a>
+				<a href="/files/zebra.pdf">Zebra</a>
+			</body></html>`))
+		default:
+			writer.WriteHeader(http.StatusOK)
+		}
+	}))
+	defer server.Close()
+
+	binary := filepath.Join(t.TempDir(), "scout.exe")
+	build := exec.Command("go", "build", "-o", binary, ".")
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build failed: %v\n%s", err, output)
+	}
+
+	t.Run("media-ext saves sorted media and page pairs to a dated CSV", func(t *testing.T) {
+		requested = nil
+		command := exec.Command(binary, "--media-ext", "pdf", "--progress=false", server.URL)
+		command.Dir = t.TempDir()
+		var stdout, stderr strings.Builder
+		command.Stdout = &stdout
+		command.Stderr = &stderr
+		before := time.Now().Format("2006-Jan-02T1504") + "-media.csv"
+		if err := command.Run(); err != nil {
+			t.Fatalf("command failed: %v\n%s", err, stderr.String())
+		}
+		after := time.Now().Format("2006-Jan-02T1504") + "-media.csv"
+		filename := strings.TrimSpace(stdout.String())
+		if filename != before && filename != after {
+			t.Fatalf("stdout = %q, want dated media filename", stdout.String())
+		}
+		data, err := os.ReadFile(filepath.Join(command.Dir, filename))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "media_url,page_url\n" +
+			server.URL + "/files/alpha.PDF?v=1," + server.URL + "/docs/\n" +
+			server.URL + "/files/zebra.pdf," + server.URL + "/\n" +
+			server.URL + "/files/zebra.pdf," + server.URL + "/docs/\n"
+		if string(data) != want {
+			t.Fatalf("media file = %q, want %q", data, want)
+		}
+		if stderr.Len() != 0 {
+			t.Fatalf("stderr = %q, want empty", stderr.String())
+		}
+		for _, path := range requested {
+			if path == "/files/manual.docx" || path == "/img/banner.jpg" {
+				t.Fatalf("unexpected request for excluded asset %q", path)
+			}
+		}
+	})
+
+	t.Run("media-ext supports multiple comma-separated extensions", func(t *testing.T) {
+		command := exec.Command(binary, "--media-ext", "pdf,docx", "--progress=false", server.URL)
+		command.Dir = t.TempDir()
+		var stdout, stderr strings.Builder
+		command.Stdout = &stdout
+		command.Stderr = &stderr
+		before := time.Now().Format("2006-Jan-02T1504") + "-media.csv"
+		if err := command.Run(); err != nil {
+			t.Fatalf("command failed: %v\n%s", err, stderr.String())
+		}
+		after := time.Now().Format("2006-Jan-02T1504") + "-media.csv"
+		filename := strings.TrimSpace(stdout.String())
+		if filename != before && filename != after {
+			t.Fatalf("stdout = %q, want dated media filename", stdout.String())
+		}
+		data, err := os.ReadFile(filepath.Join(command.Dir, filename))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := strings.Join([]string{
+			"media_url,page_url",
+			server.URL + "/files/alpha.PDF?v=1," + server.URL + "/docs/",
+			server.URL + "/files/manual.docx," + server.URL + "/",
+			server.URL + "/files/zebra.pdf," + server.URL + "/",
+			server.URL + "/files/zebra.pdf," + server.URL + "/docs/",
+		}, "\n") + "\n"
+		if string(data) != want {
+			t.Fatalf("media file = %q, want %q", data, want)
+		}
+	})
+
+	for _, test := range []struct {
+		name      string
+		extension string
+		path      string
+	}{
+		{name: "direct pdf seed", extension: "pdf", path: "/files/zebra.pdf"},
+		{name: "direct uppercase pdf seed with query", extension: "pdf", path: "/files/alpha.PDF?v=1"},
+		{name: "direct custom media seed", extension: "epub", path: "/files/book.epub"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			requested = nil
+			mediaURL := server.URL + test.path
+			command := exec.Command(binary, "--media-ext", test.extension, "--progress=false", mediaURL+"#page=1")
+			command.Dir = t.TempDir()
+			var stdout, stderr strings.Builder
+			command.Stdout = &stdout
+			command.Stderr = &stderr
+			if err := command.Run(); err != nil {
+				t.Fatalf("command failed: %v\n%s", err, stderr.String())
+			}
+			data, err := os.ReadFile(filepath.Join(command.Dir, strings.TrimSpace(stdout.String())))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "media_url,page_url\n" + mediaURL + ",\n"
+			if string(data) != want {
+				t.Fatalf("media file = %q, want %q", data, want)
+			}
+			wantPath, _, _ := strings.Cut(test.path, "?")
+			if !reflect.DeepEqual(requested, []string{wantPath}) {
+				t.Fatalf("requested paths = %v, want [%s]", requested, wantPath)
+			}
+			if stderr.Len() != 0 {
+				t.Fatalf("stderr = %q, want empty", stderr.String())
+			}
+		})
+	}
+
+	t.Run("conflicting output flags and invalid media-ext", func(t *testing.T) {
+		command := exec.Command(binary, "--media-ext", "pdf", "--sitemap", server.URL)
+		output, err := command.CombinedOutput()
+		if err == nil || !strings.Contains(string(output), "cannot be combined") {
+			t.Fatalf("error = %v, output = %s, want conflicting flag error", err, output)
+		}
+
+		command = exec.Command(binary, "--media-ext", ".", server.URL)
+		output, err = command.CombinedOutput()
+		if err == nil || !strings.Contains(string(output), "invalid --media-ext") {
+			t.Fatalf("error = %v, output = %s, want invalid --media-ext error", err, output)
 		}
 	})
 }

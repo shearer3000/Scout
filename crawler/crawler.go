@@ -91,15 +91,16 @@ var imageBreakpointSizeThresholdKB = map[int]int64{
 }
 
 type Crawler struct {
-	Client      *http.Client
-	Logger      *slog.Logger
-	CrawlID     string
-	UserAgent   string
-	Media       bool
-	Single      bool
-	IgnoreQuery bool
-	OnProgress  func(Progress)
-	OnPage      func(Page)
+	Client          *http.Client
+	Logger          *slog.Logger
+	CrawlID         string
+	UserAgent       string
+	Media           bool
+	MediaExtensions []string
+	Single          bool
+	IgnoreQuery     bool
+	OnProgress      func(Progress)
+	OnPage          func(Page)
 }
 
 type Page struct {
@@ -190,7 +191,9 @@ func (crawler Crawler) Crawl(ctx context.Context, rawURL string) (result CrawlRe
 			"checked", checked, "warnings", warnings)
 	}()
 
-	normalizeURLPathTrailingSlash(pageURL)
+	if !crawler.isAssetURL(pageURL.String()) {
+		normalizeURLPathTrailingSlash(pageURL)
+	}
 	normalizeCrawlURL(pageURL, crawler.IgnoreQuery)
 
 	seedURL := pageURL.String()
@@ -407,7 +410,7 @@ type extractedLink struct {
 }
 
 func extractLinks(reader io.Reader, baseURL *url.URL, includeMedia bool) ([]string, error) {
-	linkReferences, err := extractLinkReferences(reader, baseURL, includeMedia)
+	linkReferences, err := extractLinkReferences(reader, baseURL, includeMedia, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -420,7 +423,7 @@ func extractLinks(reader io.Reader, baseURL *url.URL, includeMedia bool) ([]stri
 	return links, nil
 }
 
-func extractLinkReferences(reader io.Reader, baseURL *url.URL, includeMedia bool) ([]extractedLink, error) {
+func extractLinkReferences(reader io.Reader, baseURL *url.URL, includeMedia bool, allowedMediaExtensions map[string]bool) ([]extractedLink, error) {
 	document, err := html.Parse(reader)
 	if err != nil {
 		return nil, err
@@ -446,7 +449,7 @@ func extractLinkReferences(reader io.Reader, baseURL *url.URL, includeMedia bool
 				return
 			}
 
-			if shouldExcludeHref(href, includeMedia) {
+			if shouldExcludeHref(href, includeMedia, allowedMediaExtensions) {
 				return
 			}
 
@@ -471,7 +474,7 @@ func extractLinkReferences(reader io.Reader, baseURL *url.URL, includeMedia bool
 	walk(document)
 
 	if includeMedia {
-		for _, mediaLink := range extractMediaLinks(document, baseURL) {
+		for _, mediaLink := range extractMediaLinks(document, baseURL, allowedMediaExtensions) {
 			if seen[mediaLink.URL] {
 				continue
 			}
@@ -484,7 +487,7 @@ func extractLinkReferences(reader io.Reader, baseURL *url.URL, includeMedia bool
 	return links, nil
 }
 
-func extractMediaLinks(document *html.Node, baseURL *url.URL) []extractedLink {
+func extractMediaLinks(document *html.Node, baseURL *url.URL, allowedMediaExtensions map[string]bool) []extractedLink {
 	var links []extractedLink
 	var walk func(*html.Node)
 	walk = func(node *html.Node) {
@@ -508,6 +511,9 @@ func extractMediaLinks(document *html.Node, baseURL *url.URL) []extractedLink {
 				}
 
 				resolvedURL := baseURL.ResolveReference(mediaURL)
+				if len(allowedMediaExtensions) > 0 && !hasMatchingExtension(resolvedURL.String(), allowedMediaExtensions) {
+					continue
+				}
 				links = append(links, extractedLink{
 					URL:            resolvedURL.String(),
 					SourceSetWidth: sourceSetWidthFromQuery(trimmedSource),
@@ -602,12 +608,24 @@ func hasIgnoredPrefix(rawHref string) bool {
 	return false
 }
 
-func shouldExcludeHref(rawHref string, includeMedia bool) bool {
+func shouldExcludeHref(rawHref string, includeMedia bool, allowedMediaExtensions map[string]bool) bool {
 	if hasHashPrefixedQuery(rawHref) || hasMailtoFragment(rawHref) || hasIgnoredPrefix(rawHref) {
 		return true
 	}
 
-	return !includeMedia && hasAssetExtension(rawHref)
+	if !hasAssetExtension(rawHref) {
+		return false
+	}
+
+	if !includeMedia {
+		return true
+	}
+
+	if len(allowedMediaExtensions) > 0 {
+		return !hasMatchingExtension(rawHref, allowedMediaExtensions)
+	}
+
+	return false
 }
 
 func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, scopeURL *url.URL, adoptFinalScope bool) (LinkResult, []extractedLink, *url.URL) {
@@ -663,7 +681,7 @@ func (crawler Crawler) getPageResult(ctx context.Context, rawURL string, scopeUR
 		}
 	}
 
-	links, err := extractLinkReferences(bytes.NewReader(body), response.Request.URL, crawler.includeMedia())
+	links, err := extractLinkReferences(bytes.NewReader(body), response.Request.URL, crawler.includeMedia(), normalizeMediaExtensions(crawler.MediaExtensions))
 	if err != nil {
 		result.Err = err
 		return result, nil, scopeURL
@@ -921,14 +939,53 @@ func setLinkWarningFlags(link *LinkResult) {
 	link.Oversize = link.hasOversizeResponse()
 }
 
-func (crawler Crawler) isAssetURL(rawURL string) bool {
-	if !crawler.includeMedia() {
+func normalizeMediaExtensions(extensions []string) map[string]bool {
+	var normalized map[string]bool
+	for _, ext := range extensions {
+		ext = strings.ToLower(strings.TrimSpace(ext))
+		if ext == "" || ext == "." {
+			continue
+		}
+		if !strings.HasPrefix(ext, ".") {
+			ext = "." + ext
+		}
+		if normalized == nil {
+			normalized = make(map[string]bool, len(extensions))
+		}
+		normalized[ext] = true
+	}
+	return normalized
+}
+
+func hasMatchingExtension(rawURL string, allowed map[string]bool) bool {
+	if len(allowed) == 0 {
 		return false
+	}
+
+	parsedURL, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return false
+	}
+
+	return allowed[strings.ToLower(path.Ext(parsedURL.Path))]
+}
+
+func HasMediaExtension(rawURL string, extensions []string) bool {
+	if allowed := normalizeMediaExtensions(extensions); len(allowed) > 0 {
+		return hasMatchingExtension(rawURL, allowed)
 	}
 
 	return hasAssetExtension(rawURL)
 }
 
+func (crawler Crawler) isAssetURL(rawURL string) bool {
+	if !crawler.includeMedia() {
+		return false
+	}
+
+	return hasAssetExtension(rawURL) || hasMatchingExtension(rawURL, normalizeMediaExtensions(crawler.MediaExtensions))
+}
+
 func (crawler Crawler) includeMedia() bool {
-	return crawler.Media
+	return crawler.Media || len(normalizeMediaExtensions(crawler.MediaExtensions)) > 0
 }
