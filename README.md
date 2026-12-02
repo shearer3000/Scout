@@ -31,6 +31,7 @@ By default, media/documents are skipped and only bad links are listed. Flags can
 | <code style="color: #5fc581;">--list</code> | List all links, not just warnings | `go run ./cmd --list https://example.com` |
 | <code style="color: #5fc581;">--sitemap</code> | Save a sorted sitemap as text | `go run ./cmd --sitemap https://example.com` |
 | <code style="color: #5fc581;">--scrape</code> | Save page metadata as JSON | `go run ./cmd --scrape https://example.com` |
+| <code style="color: #5fc581;">--inventory</code> | Save a sorted list of page URLs and matching media URLs as text (comma-separated extensions; standalone) | `go run ./cmd --inventory pdf https://example.com` |
 | <code style="color: #5fc581;">--progress=false</code> | Hide stderr progress | `go run ./cmd --progress=false https://example.com` |
 | <code style="color: #5fc581;">--media --list</code> | Combine flags | `go run ./cmd --media --list https://example.com` |
 
@@ -43,6 +44,8 @@ By default, media/documents are skipped and only bad links are listed. Flags can
 `--scrape` is CLI-only and writes page information out to `YYYY-MMM-ddTHHmm-scrape.json` (local time, 24-hour format).
 
 `--sitemap` is CLI-only and writes unique, in-scope page URLs to `YYYY-MMM-ddTHHmm-sitemap.txt` (local time, 24-hour format).
+
+`--inventory` is CLI-only and accepts one or more comma-separated extensions (e.g. `pdf` or `pdf,docx`). It crawls the whole site and writes `YYYY-MMM-ddTHHmm-inventory.txt` (local time, 24-hour format), one URL per line in alphabetical order. The file lists unique page URLs (excluding those with query strings or fragments) and media URLs matching the extensions (verbatim, including query strings), whatever their status code, so 404s and errors are included. Other assets are skipped. The filename is printed to `stdout`. Only `--progress` can be combined with it; see [ADR 0001](docs/adr/0001-inventory-flag.md).
 
 
 ## Web app

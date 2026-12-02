@@ -386,6 +386,124 @@ func TestWriteMedia(t *testing.T) {
 	}
 }
 
+func TestInventoryURLs(t *testing.T) {
+	result := crawler.CrawlResult{
+		PageURL: "https://example.com/",
+		Links: []crawler.LinkResult{
+			{URL: "https://example.com/z/", StatusCode: 404},
+			{URL: "https://example.com/files/b.pdf", StatusCode: 500},
+			{URL: "https://example.com/a/", StatusCode: 200},
+			{URL: "https://example.com/a/", StatusCode: 200},
+			{URL: "https://example.com/files/a.PDF?v=1", StatusCode: 200},
+			{URL: "https://example.com/files/a.PDF", StatusCode: 200},
+			{URL: "https://example.com/search/?q=test", StatusCode: 200},
+			{URL: "https://example.com/jump/#section", StatusCode: 200},
+			{URL: "https://example.com/broken/", Err: os.ErrNotExist},
+		},
+	}
+
+	got := inventoryURLs(result, []string{".pdf"})
+	want := []string{
+		"https://example.com/",
+		"https://example.com/a/",
+		"https://example.com/broken/",
+		"https://example.com/files/a.PDF",
+		"https://example.com/files/a.PDF?v=1",
+		"https://example.com/files/b.pdf",
+		"https://example.com/z/",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("inventoryURLs() = %#v, want %#v", got, want)
+	}
+}
+
+func TestInventoryCLI(t *testing.T) {
+	var requested []string
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		requested = append(requested, request.URL.Path)
+		switch request.URL.Path {
+		case "/":
+			writer.Header().Set("Content-Type", "text/html")
+			_, _ = writer.Write([]byte(`<a href="/docs/">Docs</a><a href="/missing/">Missing</a><a href="/files/zebra.pdf">Zebra</a><a href="/files/manual.docx">Manual</a><img src="/img/banner.jpg"><a href="/search/?q=test">Search</a>`))
+		case "/docs/":
+			writer.Header().Set("Content-Type", "text/html")
+			_, _ = writer.Write([]byte(`<a href="/files/alpha.PDF?v=1">Alpha</a><a href="/files/gone.pdf">Gone</a>`))
+		case "/missing/", "/files/gone.pdf":
+			writer.WriteHeader(http.StatusNotFound)
+		default:
+			writer.WriteHeader(http.StatusOK)
+		}
+	}))
+	defer server.Close()
+
+	binary := filepath.Join(t.TempDir(), "scout.exe")
+	build := exec.Command("go", "build", "-o", binary, ".")
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build failed: %v\n%s", err, output)
+	}
+
+	t.Run("writes sorted pages and matching media to a dated text file", func(t *testing.T) {
+		requested = nil
+		command := exec.Command(binary, "--inventory", "pdf", "--progress=false", server.URL)
+		command.Dir = t.TempDir()
+		var stdout, stderr strings.Builder
+		command.Stdout = &stdout
+		command.Stderr = &stderr
+		before := time.Now().Format("2006-Jan-02T1504") + "-inventory.txt"
+		if err := command.Run(); err != nil {
+			t.Fatalf("command failed: %v\n%s", err, stderr.String())
+		}
+		after := time.Now().Format("2006-Jan-02T1504") + "-inventory.txt"
+		filename := strings.TrimSpace(stdout.String())
+		if filename != before && filename != after {
+			t.Fatalf("stdout = %q, want dated inventory filename", stdout.String())
+		}
+		data, err := os.ReadFile(filepath.Join(command.Dir, filename))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := strings.Join([]string{
+			server.URL + "/",
+			server.URL + "/docs/",
+			server.URL + "/files/alpha.PDF?v=1",
+			server.URL + "/files/gone.pdf",
+			server.URL + "/files/zebra.pdf",
+			server.URL + "/missing/",
+		}, "\n") + "\n"
+		if string(data) != want {
+			t.Fatalf("inventory file = %q, want %q", data, want)
+		}
+		for _, path := range requested {
+			if path == "/files/manual.docx" || path == "/img/banner.jpg" {
+				t.Fatalf("unexpected request for excluded asset %q", path)
+			}
+		}
+	})
+
+	for _, args := range [][]string{
+		{"--inventory", "pdf", "--single"},
+		{"--inventory", "pdf", "--list"},
+		{"--inventory", "pdf", "--media"},
+		{"--inventory", "pdf", "--sitemap"},
+		{"--inventory", "pdf", "--scrape"},
+		{"--inventory", "pdf", "--media-ext", "pdf"},
+		{"--inventory", ""},
+		{"--inventory", "a/b"},
+	} {
+		t.Run("rejects "+strings.Join(args, " "), func(t *testing.T) {
+			command := exec.Command(binary, append(args, "--progress=false", server.URL)...)
+			command.Dir = t.TempDir()
+			output, err := command.CombinedOutput()
+			if err == nil || !strings.Contains(string(output), "--inventory") {
+				t.Fatalf("error = %v, output = %s, want --inventory error", err, output)
+			}
+			if matches, _ := filepath.Glob(filepath.Join(command.Dir, "*-inventory.txt")); len(matches) != 0 {
+				t.Fatalf("inventory file written despite error: %v", matches)
+			}
+		})
+	}
+}
+
 func TestParseMediaExtensions(t *testing.T) {
 	got, err := parseMediaExtensions(" pdf, .PDF , .docx ")
 	if err != nil {

@@ -1,7 +1,7 @@
 # 0001. `--inventory` flag for a flat page and media URL list
 
 - **Date:** 2026-12-03
-- **Status:** Accepted
+- **Status:** Built
 
 ## Context
 
@@ -34,7 +34,7 @@ scout --inventory pdf https://example.com/
     discovers. Page URLs follow the `--sitemap` rules: URLs with `?` or `#`
     are excluded.
   - **Media:** same-domain URLs whose path ends in one of the supplied
-    extensions.
+    extensions, kept verbatim including any query string.
   - **Excluded:** media of other types and off-domain URLs.
 - **Extensions:** parsed with the existing `parseMediaExtensions`, so values are
   case-insensitive, an optional leading `.` is accepted, input is comma
@@ -50,8 +50,8 @@ scout --inventory pdf https://example.com/
 - **Status codes:** every discovered URL is listed verbatim, including 4xx, 5xx
   and request errors, because the goal is a complete list of URLs referenced on
   the site. Status reporting stays in the default table output.
-- **Implementation:** add `writeInventory` and `inventoryURLs` next to
-  `writeSitemap` in `cmd/main.go` and reuse `sitemapURLs` and
+- **Implementation:** `runInventory`, `writeInventory` and `inventoryURLs` live
+  next to `writeSitemap` in `cmd/main.go` and reuse `parseMediaExtensions` and
   `crawler.HasMediaExtension`. The crawler package doesn't change.
 - **Scope:** CLI only. The web UI is unchanged.
 

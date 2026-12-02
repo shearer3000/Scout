@@ -4,3 +4,4 @@
 logs/
 scout.exe
 scoutcli.exe
+*-inventory.txt

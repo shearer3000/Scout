@@ -32,8 +32,10 @@ func main() {
 	sitemap := flag.Bool("sitemap", false, "write sorted page URLs to YYYY-MMM-ddTHHmm-sitemap.txt (excludes media, query strings, and fragments)")
 	scrape := flag.Bool("scrape", false, "write page metadata to YYYY-MMM-ddTHHmm-scrape.json with root-relative URLs")
 	showProgress := flag.Bool("progress", true, "show live crawl progress on stderr")
+	inventory := flag.String("inventory", "", "write sorted page URLs and matching media URLs to YYYY-MMM-ddTHHmm-inventory.txt (e.g. pdf or pdf,docx); cannot be combined with other flags except --progress")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: scout [--media] [--single] [--list] [--media-ext <ext[,ext...]> | --sitemap | --scrape] [--progress=false] <url>")
+		fmt.Fprintln(os.Stderr, "       scout --inventory <ext[,ext...]> [--progress=false] <url>")
 		fmt.Fprintln(os.Stderr, "       scout check-redirects [--file <path> | --file -] [--progress=false]")
 		flag.PrintDefaults()
 	}
@@ -42,6 +44,12 @@ func main() {
 	if flag.NArg() != 1 {
 		flag.Usage()
 		os.Exit(1)
+	}
+
+	setFlags := make(map[string]bool)
+	flag.Visit(func(f *flag.Flag) { setFlags[f.Name] = true })
+	if setFlags["inventory"] {
+		os.Exit(runInventory(*inventory, setFlags, *showProgress, flag.Arg(0)))
 	}
 
 	mediaExtensions, err := parseMediaExtensions(*mediaExt)
@@ -203,6 +211,81 @@ func writeMedia(result crawler.CrawlResult, extensions []string, date time.Time)
 		return "", err
 	}
 	return filename, nil
+}
+
+func runInventory(rawExtensions string, setFlags map[string]bool, showProgress bool, seedURL string) int {
+	for name := range setFlags {
+		if name != "inventory" && name != "progress" {
+			fmt.Fprintf(os.Stderr, "error: --inventory cannot be combined with --%s\n", name)
+			return 1
+		}
+	}
+	extensions, err := parseMediaExtensions(rawExtensions)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", strings.Replace(err.Error(), "--media-ext", "--inventory", 1))
+		return 1
+	}
+	if len(extensions) == 0 {
+		fmt.Fprintln(os.Stderr, "error: --inventory requires at least one extension (e.g. pdf)")
+		return 1
+	}
+
+	progress := newProgressLine(os.Stderr, showProgress)
+	result, err := crawler.Crawler{
+		Media:           true,
+		MediaExtensions: extensions,
+		OnProgress:      progress.Update,
+	}.Crawl(context.Background(), seedURL)
+	progress.Done()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error crawling page: %v\n", err)
+		return 1
+	}
+
+	filename, err := writeInventory(result, extensions, time.Now())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error writing inventory file: %v\n", err)
+		return 1
+	}
+	fmt.Println(filename)
+	return 0
+}
+
+func writeInventory(result crawler.CrawlResult, extensions []string, date time.Time) (string, error) {
+	urls := inventoryURLs(result, extensions)
+	data := strings.Join(urls, "\n")
+	if len(urls) > 0 {
+		data += "\n"
+	}
+	filename := date.Format("2006-Jan-02T1504") + "-inventory.txt"
+	if err := os.WriteFile(filename, []byte(data), 0644); err != nil {
+		return "", err
+	}
+	return filename, nil
+}
+
+// inventoryURLs lists every discovered URL regardless of status. Media URLs are
+// kept verbatim; page URLs with a query string or fragment are dropped.
+func inventoryURLs(result crawler.CrawlResult, extensions []string) []string {
+	candidates := make([]string, 0, len(result.Links)+1)
+	candidates = append(candidates, result.PageURL)
+	for _, link := range result.Links {
+		candidates = append(candidates, link.URL)
+	}
+
+	unique := make(map[string]bool, len(candidates))
+	for _, candidate := range candidates {
+		if crawler.HasMediaExtension(candidate, extensions) || !strings.ContainsAny(candidate, "?#") {
+			unique[candidate] = true
+		}
+	}
+
+	urls := make([]string, 0, len(unique))
+	for candidate := range unique {
+		urls = append(urls, candidate)
+	}
+	sort.Strings(urls)
+	return urls
 }
 
 func sitemapURLs(result crawler.CrawlResult) []string {
