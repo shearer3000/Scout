@@ -64,3 +64,11 @@ func TestParseRedirectInputLimits(t *testing.T) {
 		t.Fatalf("100 entries rejected: %d, %v", len(entries), err)
 	}
 }
+
+func TestParseURLListHasNoLimits(t *testing.T) {
+	input := strings.Repeat("https://example.com/"+strings.Repeat("a", 500)+"\n", MaxRedirectEntries*2)
+	entries, err := ParseURLList(input)
+	if err != nil || len(entries) != MaxRedirectEntries*2 {
+		t.Fatalf("large list rejected: %d, %v", len(entries), err)
+	}
+}

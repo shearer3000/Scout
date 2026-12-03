@@ -25,6 +25,12 @@ func main() {
 		stop()
 		os.Exit(code)
 	}
+	if len(os.Args) > 1 && os.Args[1] == "check-status" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		code := runStatusCheckCLI(ctx, os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
+	}
 	media := flag.Bool("media", false, "include common media and document URLs (pdf/images/video/audio) in results")
 	mediaExt := flag.String("media-ext", "", "write matching media URLs and referring page URLs to YYYY-MMM-ddTHHmm-media.csv (e.g. pdf or pdf,docx); implies --media")
 	single := flag.Bool("single", false, "crawl the provided URL and check only links discovered on that page (no deeper traversal)")
@@ -37,6 +43,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: scout [--media] [--single] [--list] [--media-ext <ext[,ext...]> | --sitemap | --scrape] [--progress=false] <url>")
 		fmt.Fprintln(os.Stderr, "       scout --inventory <ext[,ext...]> [--progress=false] <url>")
 		fmt.Fprintln(os.Stderr, "       scout check-redirects [--file <path> | --file -] [--progress=false]")
+		fmt.Fprintln(os.Stderr, "       scout check-status [--file <path> | --file -] [--progress=false]")
 		flag.PrintDefaults()
 	}
 	flag.CommandLine.Parse(os.Args[1:])

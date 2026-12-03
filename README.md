@@ -32,6 +32,7 @@ By default, media/documents are skipped and only bad links are listed. Flags can
 | <code style="color: #5fc581;">--sitemap</code> | Save a sorted sitemap as text | `go run ./cmd --sitemap https://example.com` |
 | <code style="color: #5fc581;">--scrape</code> | Save page metadata as JSON | `go run ./cmd --scrape https://example.com` |
 | <code style="color: #5fc581;">--inventory</code> | Save a sorted list of page URLs and matching media URLs as text (comma-separated extensions; standalone) | `go run ./cmd --inventory pdf https://example.com` |
+| <code style="color: #5fc581;">check-status</code> | Check each URL's first response from a list (green 2xx, yellow 3xx, red 4xx/5xx/errors; standalone) | `go run ./cmd check-status --file urls.txt` |
 | <code style="color: #5fc581;">--progress=false</code> | Hide stderr progress | `go run ./cmd --progress=false https://example.com` |
 | <code style="color: #5fc581;">--media --list</code> | Combine flags | `go run ./cmd --media --list https://example.com` |
 
@@ -46,6 +47,8 @@ By default, media/documents are skipped and only bad links are listed. Flags can
 `--sitemap` is CLI-only and writes unique, in-scope page URLs to `YYYY-MMM-ddTHHmm-sitemap.txt` (local time, 24-hour format).
 
 `--inventory` is CLI-only and accepts one or more comma-separated extensions (e.g. `pdf` or `pdf,docx`). It crawls the whole site and writes `YYYY-MMM-ddTHHmm-inventory.txt` (local time, 24-hour format), one URL per line in alphabetical order. The file lists unique page URLs (excluding those with query strings or fragments) and media URLs matching the extensions (verbatim, including query strings), whatever their status code, so 404s and errors are included. Other assets are skipped. The filename is printed to `stdout`. Only `--progress` can be combined with it; see [ADR 0001](docs/adr/0001-inventory-flag.md).
+
+`check-status` is CLI-only. It reads URLs from `--file <path>` or stdin (one per line, a JSON array, or a quoted list) with no entry limit, and makes one GET per URL without following redirects. It prints `URL`, `Status` and `Location` as tab-separated columns in input order. In a terminal, rows are green for 2xx, yellow for 3xx and red for 4xx, 5xx and errors. Colour is off when output is redirected or `NO_COLOR` is set. Exit codes: 0 if every URL returns 2xx, 1 if any doesn't, 2 for input or execution errors. See [ADR 0002](docs/adr/0002-check-status-command.md).
 
 
 ## Web app

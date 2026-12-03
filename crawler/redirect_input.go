@@ -20,10 +20,22 @@ type RedirectInput struct {
 	Error string
 }
 
+// ParseRedirectInput parses a URL list for redirect checks, which are limited
+// to MaxRedirectInputBytes and MaxRedirectEntries.
 func ParseRedirectInput(raw string) ([]RedirectInput, error) {
 	if len(raw) > MaxRedirectInputBytes {
 		return nil, errors.New("redirect input exceeds 64 KB")
 	}
+	return parseURLList(raw, MaxRedirectEntries)
+}
+
+// ParseURLList parses a URL list of any size: one URL per line, a JSON array,
+// or a copied quoted list.
+func ParseURLList(raw string) ([]RedirectInput, error) {
+	return parseURLList(raw, 0)
+}
+
+func parseURLList(raw string, maxEntries int) ([]RedirectInput, error) {
 	raw = strings.TrimPrefix(raw, "\ufeff")
 	// Remove only matching list brackets, not brackets inside IPv6 URLs.
 	if trimmed := strings.TrimSpace(raw); strings.HasPrefix(trimmed, "[") && strings.HasSuffix(trimmed, "]") {
@@ -82,8 +94,8 @@ func ParseRedirectInput(raw string) ([]RedirectInput, error) {
 			}
 			text = rest
 		}
-		if len(entries) > MaxRedirectEntries {
-			return nil, fmt.Errorf("enter at most %d redirect entries", MaxRedirectEntries)
+		if maxEntries > 0 && len(entries) > maxEntries {
+			return nil, fmt.Errorf("enter at most %d redirect entries", maxEntries)
 		}
 	}
 	valid := false

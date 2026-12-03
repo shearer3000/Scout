@@ -1,7 +1,7 @@
 # 0002. `check-status` command for colour-coded URL status checks
 
 - **Date:** 2026-12-03
-- **Status:** Proposed
+- **Status:** Built
 
 ## Context
 
