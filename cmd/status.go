@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strconv"
 	"strings"
 
 	"scout/crawler"
@@ -29,7 +28,8 @@ func runStatusCheckCLI(ctx context.Context, args []string, stdin io.Reader, stdo
 		fmt.Fprintln(stderr, "usage: scout check-status [--file <path>] [--progress=false]")
 		fmt.Fprintln(stderr, "Read HTTP(S) URLs: one per line, a JSON array, or a copied quoted list. There is no entry limit.")
 		fmt.Fprintln(stderr, "Without --file, read stdin. Each URL's first response is reported; redirects are not followed.")
-		fmt.Fprintln(stderr, "Rows are green for 2xx, yellow for 1xx/3xx, red for 4xx/5xx/errors (terminal only; set NO_COLOR to disable).")
+		fmt.Fprintln(stderr, "Each URL is printed in input order, green for 2xx, yellow for 1xx/3xx, red for 4xx/5xx/errors.")
+		fmt.Fprintln(stderr, "Colour is used only in a terminal; set NO_COLOR to disable. Details of each issue go to the daily log file.")
 		fmt.Fprintln(stderr, "Exit codes: 0 all 2xx; 1 report contains non-2xx; 2 input or execution failure.")
 		flags.PrintDefaults()
 	}
@@ -61,10 +61,6 @@ func runStatusCheckCLI(ctx context.Context, args []string, stdin io.Reader, stdo
 		return 2
 	}
 	colour := useColour(stdout)
-	if _, err := fmt.Fprintln(stdout, "URL\tStatus\tLocation"); err != nil {
-		fmt.Fprintf(stderr, "error writing report: %v\n", err)
-		return 2
-	}
 	code, ok, redirects, failures := 0, 0, 0, 0
 	for _, row := range result.Rows {
 		if _, err := fmt.Fprintln(stdout, formatStatusRow(row, colour)); err != nil {
@@ -95,16 +91,7 @@ func readStatusInput(path string, stdin io.Reader) ([]byte, error) {
 }
 
 func formatStatusRow(row crawler.StatusResult, colour bool) string {
-	status := "error"
-	if row.Error == "" {
-		status = strconv.Itoa(row.Status)
-	}
-	location := row.Location
-	if location == "" {
-		location = "-"
-	}
-	escape := strings.NewReplacer("\t", `\t`, "\r", `\r`, "\n", `\n`)
-	line := escape.Replace(row.URL) + "\t" + status + "\t" + escape.Replace(location)
+	line := strings.NewReplacer("\r", `\r`, "\n", `\n`).Replace(row.URL)
 	if !colour {
 		return line
 	}

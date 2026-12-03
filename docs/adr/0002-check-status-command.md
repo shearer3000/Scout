@@ -28,8 +28,7 @@ jobs. That would also change behaviour the web UI depends on.
 ## Decision
 
 Add a CLI-only subcommand, `scout check-status`, that checks the first response
-of each supplied URL and lists every URL with its status, colour-coded by
-result.
+of each supplied URL and lists every URL, colour-coded by result.
 
 ```text
 scout check-status --file 2026-Dec-03T1215-inventory.txt
@@ -38,7 +37,8 @@ scout check-status < urls.txt
 
 - **Flags:** `--file <path>` (default `-` for stdin) and `--progress`, the same
   as `check-redirects`. No other flags are added.
-- **Input:** parsed with the existing `crawler.ParseRedirectInput`, so the
+- **Input:** parsed with `crawler.ParseURLList`, which shares its parsing with
+  `crawler.ParseRedirectInput`, so the
   command accepts one URL per line, a JSON array or a copied quoted list. Only
   absolute HTTP(S) URLs without credentials are accepted. Invalid lines are
   reported as errors and the remaining URLs are still checked. Hosts aren't
@@ -50,34 +50,32 @@ scout check-status < urls.txt
 - **Request:** one plain HTTP `GET` per URL. Redirects aren't followed, so the
   status recorded is the first response. Concurrency (4), the per-URL timeout
   (30s) and logging to the daily log file match `check-redirects`.
-- **Output:** a tab-separated report on stdout with one row for every input
-  entry, in input order:
+- **Output:** one line per input entry on stdout, in input order, containing
+  only the URL. There is no header and no status or `Location` column:
 
   ```text
-  URL	Status	Location
-  https://beta.example.com/about-us/	200	-
-  https://beta.example.com/contact	301	https://beta.example.com/contact/
-  https://beta.example.com/media/1001/old.pdf	404	-
-  https://beta.example.com/slow/	error	-
+  https://beta.example.com/about-us/
+  https://beta.example.com/contact
+  https://beta.example.com/media/1001/old.pdf
+  https://beta.example.com/slow/
   ```
 
-  - `Status` is the numeric code, or `error` for timeouts, connection failures
-    and invalid input lines.
-  - `Location` is the `Location` header of a 3xx response, resolved to an
-    absolute URL. Otherwise it's `-`.
-  - Tabs and newlines in values are escaped, as in `check-redirects`.
-- **Colour:** each row is coloured by status class:
+  - Invalid input lines are printed as entered and coloured red.
+  - Carriage returns and newlines in values are escaped so each entry stays on
+    one line.
+  - The status code, the `Location` of a 3xx response and the reason for an
+    error are written to the daily log file for every non-`2xx` entry.
+- **Colour:** each line is coloured by status class:
 
   | Colour | Statuses |
   | --- | --- |
   | Green | `2xx` |
   | Yellow | `3xx` and `1xx` |
-  | Red | `4xx`, `5xx`, `error` |
+  | Red | `4xx`, `5xx`, request errors, invalid input |
 
   Colour is applied only when stdout is a terminal and the `NO_COLOR`
   environment variable isn't set. When stdout is redirected or piped, the
-  output is plain text. The status code is always printed, so colour is never
-  the only way to see the result. No `--color` flag is added.
+  output is a plain URL list. No `--color` flag is added.
 - **Summary:** stderr shows a one-line summary, for example
   `Checked 153 entries: 140 OK, 9 redirects, 4 errors.`
 - **Exit codes:** `0` if every entry returns `2xx`, `1` if any entry doesn't,
@@ -91,9 +89,14 @@ scout check-status < urls.txt
 
 ## Consequences
 
-- A migration list can be checked in one command. Problem URLs show up in red
-  or yellow in the terminal, and `scout check-status --file list.txt > out.tsv`
-  gives a plain file that can be filtered for non-`2xx` rows.
+- A migration list can be checked in one command, and problem URLs show up in
+  red or yellow in the terminal.
+- Colour is the only per-URL signal on stdout. When output is redirected or
+  piped, or `NO_COLOR` is set, the list doesn't show which URLs failed. The
+  stderr summary, the exit code and the daily log file still report the
+  results, and the log has each failing URL's status. Users who can't
+  distinguish the colours need to use the log file. Adding a status column
+  later would need a new decision.
 - The CLI gets its first colour output and terminal detection. Windows
   terminals must support ANSI escape sequences, which the existing progress
   line already relies on.

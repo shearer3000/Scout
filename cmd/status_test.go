@@ -41,10 +41,10 @@ func TestStatusCheckCLI(t *testing.T) {
 		want  []string
 	}{
 		{"stdin-pass", []string{"--progress=false"}, server.URL + "/new\n" + server.URL + "/created", 0,
-			[]string{server.URL + "/new\t200\t-", server.URL + "/created\t201\t-"}},
-		{"file-pass", []string{"--file", path, "--progress=false"}, "", 0, []string{server.URL + "/new\t200\t-"}},
+			[]string{server.URL + "/new", server.URL + "/created"}},
+		{"file-pass", []string{"--file", path, "--progress=false"}, "", 0, []string{server.URL + "/new"}},
 		{"mixed-in-order", []string{"--progress=false"}, server.URL + "/missing\n" + server.URL + "/old\ninvalid entry", 1,
-			[]string{server.URL + "/missing\t404\t-", server.URL + "/old\t301\t" + server.URL + "/new", "invalid entry\terror\t-"}},
+			[]string{server.URL + "/missing", server.URL + "/old", "invalid entry"}},
 		{"no-entry-limit", []string{"--progress=false"}, many, 0, nil},
 		{"invalid-only", nil, "invalid", 2, nil},
 		{"missing-file", []string{"--file", "missing.txt"}, "", 2, nil},
@@ -62,8 +62,8 @@ func TestStatusCheckCLI(t *testing.T) {
 			}
 			lines := strings.Split(strings.TrimSuffix(stdout.String(), "\n"), "\n")
 			if test.name == "no-entry-limit" {
-				if len(lines) != crawler.MaxRedirectEntries+51 {
-					t.Fatalf("got %d lines, want every entry plus header", len(lines))
+				if len(lines) != crawler.MaxRedirectEntries+50 {
+					t.Fatalf("got %d lines, want every entry", len(lines))
 				}
 				return
 			}
@@ -73,7 +73,7 @@ func TestStatusCheckCLI(t *testing.T) {
 				}
 				return
 			}
-			if lines[0] != "URL\tStatus\tLocation" || strings.Join(lines[1:], "\n") != strings.Join(test.want, "\n") {
+			if stdout.String() != strings.Join(test.want, "\n")+"\n" {
 				t.Fatalf("report:\n%s\nwant:\n%s", stdout.String(), strings.Join(test.want, "\n"))
 			}
 		})
@@ -85,15 +85,15 @@ func TestFormatStatusRowColour(t *testing.T) {
 		row  crawler.StatusResult
 		want string
 	}{
-		{crawler.StatusResult{Status: 204}, ansiGreen},
-		{crawler.StatusResult{Status: 302, Location: "https://example.com/"}, ansiYellow},
-		{crawler.StatusResult{Status: 404}, ansiRed},
-		{crawler.StatusResult{Status: 503}, ansiRed},
-		{crawler.StatusResult{Error: "Request failed"}, ansiRed},
+		{crawler.StatusResult{RedirectInput: crawler.RedirectInput{URL: "https://example.com/a"}, Status: 204}, ansiGreen},
+		{crawler.StatusResult{RedirectInput: crawler.RedirectInput{URL: "https://example.com/a"}, Status: 302, Location: "https://example.com/"}, ansiYellow},
+		{crawler.StatusResult{RedirectInput: crawler.RedirectInput{URL: "https://example.com/a"}, Status: 404}, ansiRed},
+		{crawler.StatusResult{RedirectInput: crawler.RedirectInput{URL: "https://example.com/a"}, Status: 503}, ansiRed},
+		{crawler.StatusResult{RedirectInput: crawler.RedirectInput{URL: "https://example.com/a"}, Error: "Request failed"}, ansiRed},
 	} {
 		line := formatStatusRow(test.row, true)
-		if !strings.HasPrefix(line, test.want) || !strings.HasSuffix(line, ansiReset) {
-			t.Errorf("status %d error %q: got %q, want colour %q", test.row.Status, test.row.Error, line, test.want)
+		if line != test.want+"https://example.com/a"+ansiReset {
+			t.Errorf("status %d error %q: got %q, want URL only in colour %q", test.row.Status, test.row.Error, line, test.want)
 		}
 	}
 }
